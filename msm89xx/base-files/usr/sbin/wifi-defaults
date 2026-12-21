@@ -23,6 +23,35 @@
 # drops off the LAN as soon as its neighbour entry expires.
 #
 
+is_sp970_board() {
+	case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+		*sp970*) return 0 ;;
+	esac
+	tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | grep -q '^sp970,' && return 0
+	return 1
+}
+
+# SP970: the WCN3620 is a 2.4 GHz part and the factory-generated config was
+# observed as 5 GHz/channel 36/HT40/US.  Seed 2.4 GHz channel 6, HT20, CN once
+# per installed config; the marker in the writable overlay keeps later
+# user-selected channel/country/htmode settings intact on upgrades.
+if is_sp970_board && [ ! -e /etc/sp970-wifi-defaults.applied ]; then
+	_applied=0
+	for _radio in $(uci show wireless 2>/dev/null | sed -n 's/^\(wireless\.[^.]*\)=wifi-device$/\1/p'); do
+		_channel="$(uci -q get "$_radio.channel")"
+		case "$_channel" in
+			""|auto|1|36) ;;
+			*) continue ;;
+		esac
+		uci set "$_radio.band=2g"
+		uci set "$_radio.channel=6"
+		uci set "$_radio.htmode=HT20"
+		uci set "$_radio.country=CN"
+		_applied=1
+	done
+	[ "$_applied" = 1 ] && touch /etc/sp970-wifi-defaults.applied
+fi
+
 for _radio in $(uci show wireless 2>/dev/null | sed -n 's/^\(wireless\.[^.]*\)=wifi-device$/\1/p'); do
 	[ -n "$(uci -q get "$_radio.txpower")" ] && continue
 	uci set "$_radio.txpower=20"

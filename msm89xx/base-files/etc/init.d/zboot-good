@@ -1,0 +1,29 @@
+#!/bin/sh /etc/rc.common
+# Late SP970 production success marker.  Must run after S99usb-gadget so the
+# normal g1/usb0 gadget path is exercised (no rescue gadget is present).
+START=99
+
+start() {
+	[ -r /proc/device-tree/compatible ] || return 0
+	tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | grep -q '^sp970,' || return 0
+	local i=0
+	while [ "$i" -lt 30 ]; do
+		if [ -d /sys/class/net/usb0 ] &&
+		   [ -d /sys/class/net/br-lan ] &&
+		   ip -4 addr show dev br-lan 2>/dev/null | grep -q 'inet ' &&
+		   ip link show dev usb0 2>/dev/null | grep -q 'master br-lan' &&
+		   pgrep -f '/usr/sbin/dropbear' >/dev/null 2>&1; then
+			echo "ok uptime=$(cat /proc/uptime 2>/dev/null | cut -d' ' -f1)" > /overlay/boot-good
+			logger -t zboot-good "marker written: br-lan IPv4 and dropbear ready"
+			return 0
+		fi
+		sleep 1
+		i=$((i + 1))
+	done
+	logger -t zboot-good "br-lan IPv4/dropbear not ready after 30s; marker withheld"
+	return 0
+}
+
+stop() {
+	:
+}

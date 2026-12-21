@@ -308,4 +308,39 @@ define Device/generic-mf800b-lcd
 endef
 TARGET_DEVICES += generic-mf800b-lcd
 
+
+# SP970 board profile — reviewed draft.
+# Place this block next to the other `define Device/generic-*` blocks,
+# before the final `endif` in msm89xx/image/msm8916.mk.
+# - DEVICE_DTS must match arch/arm64/boot/dts/qcom/msm8916-generic-sp970.dts
+# - SUPPORTED_DEVICES must match the first DTS compatible ("sp970,sp970-b-v6")
+# - GPT_TOT_SECTORS=7634944 is derived from the stock SP970-B-V5 user-area
+#   size 3,909,091,328 bytes / 512 = 7,634,944 sectors (Hu1i66 FLASHING.md).
+#   Cross-check on live unit with `cat /sys/block/mmcblk0/size` before flashing.
+#   The target's 4 GB default (7,569,408) is 32 MiB smaller.
+# - GPT_RECOVERY stays 0 for the first bring-up: the current OpenStick GPT
+#   has no misc/recovery partitions and there is no SP970 recovery image yet.
+#   Set to 1 only after the recovery blobs/image and a GPT rewrite are reviewed.
+# - No luci-app-battery: SP970 is a USB stick without a battery.
+# - qmi-utils (qmicli) and modemmanager are already in msm89xx/Makefile
+#   DEFAULT_PACKAGES; do not repeat them here (build.sh guard enforces this).
+# - The AT+CFUN step uses the BusyBox microcom applet, enabled in
+#   diffconfigs/sp970 via CONFIG_BUSYBOX_CONFIG_MICROCOM=y.
+
+define Device/generic-sp970
+	$(Device/msm8916)
+	DEVICE_VENDOR := Generic
+	DEVICE_MODEL := SP970
+	DEVICE_DTS := msm8916-generic-sp970
+	SUPPORTED_DEVICES := sp970,sp970-b-v6
+	FILESYSTEMS := squashfs
+	GPT_TOT_SECTORS := 7634944
+	# GPT_RECOVERY := 1
+	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
+		block-mount f2fs-tools tar \
+		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup
+endef
+TARGET_DEVICES += generic-sp970
 endif

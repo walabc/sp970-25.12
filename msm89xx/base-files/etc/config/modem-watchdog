@@ -20,16 +20,20 @@ config watchdog 'general'
 	#                            (forward) serving-cell change indicates movement,
 	#                            reverting to the stationary profile after
 	#                            mobile_grace_secs of stillness -- and vice versa.
-	# auto_mobile defaults ON so every device gets handover-safe stall detection
-	# with no manual setup; a parked device simply stays in the stationary profile
-	# and sees no change.  Set auto_mobile '0' to disable detection and use the
+	# auto_mobile is OFF on this SP970 production build: on 2026-12-21 the
+	# auto_mobile location polling (mmcli --location-get every 15 s) was
+	# correlated with QMI port 'no longer controllable' reprobes and a
+	# baseband fatal a2_power.c:1189 after ~13 min (production4, use_at_cfun=0).
+	# With auto_mobile=0 there were zero location requests, port_loss fell
+	# from 8 to 1 at boot and LTE stayed stable.  Set '1' only for mobility
+	# testing after re-validating N958St.  With '0' the watchdog uses the
 	# configured stall_timeout/check_interval above verbatim.  Cell polling is
 	# read-only over ModemManager's D-Bus (mmcli) -- it reuses MM's QMI client and
 	# never exhausts QMI ClientIds the way a qmicli poll loop does (which previously
 	# wedged the modem with ClientIdsExhausted).  See modem-bearer-watchdog
 	# sample_mobility().
 	option mobile_optimized '0'
-	option auto_mobile '1'
+	option auto_mobile '0'
 	option mobile_grace_secs '180'
 	option cell_poll_secs '15'
 

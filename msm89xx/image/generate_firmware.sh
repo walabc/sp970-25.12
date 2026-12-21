@@ -187,6 +187,84 @@ fi
 # Build lk2nd
 ###############################################################################
 
+###############################################################################
+# Per-board lk2nd settings and cache invalidation
+###############################################################################
+
+# Derive per-board settings from the firmware.zip path ($1); explicit
+# RECOVERY_KEY_GPIO / LK2ND_COMPATIBLE env vars still override detection.
+# Both stamps are checked before the lk2nd rebuild decision so a cached
+# aboot built for another board can never be silently reused.
+
+FW_NAME="$(basename "${OUT_FILE%.zip}")"
+
+# --- Per-board recovery-key selection ---------------------------------------
+# The recovery key is the GPIO lk2nd samples at power-on to decide whether
+# to boot the recovery partition.  It is board-specific:
+#   * mf800b / mifib-v12 are buttonless; their reset button is wired to
+#     TLMM GPIO102 (active-low) and is safe to use as the recovery key.
+#   * mf800b-lcd (H807 Pro) uses reset button GPIO23 (active-low).
+#   * hmuf02v5 (== hmu05, same board) has its reset button on TLMM GPIO37,
+#     which is ALSO the EDL strap: holding it at power-on drops the SoC
+#     straight into EDL before lk2nd runs, so it can never act as a
+#     recovery key.  Leave it unset there - recovery stays reachable via
+#     `reboot recovery` and the 3-strike auto-failover.
+#   * sp970 (SP970 reset GPIO107 polarity/USB role unverified) also leaves
+#     it unset; no unverified recovery key is compiled into its aboot.
+_auto_gpio=""; _auto_low=""
+case "$FW_NAME" in
+    *mf800b-lcd*) _auto_gpio=23; _auto_low=1 ;;
+    *mifib-v12*|*mf800b*) _auto_gpio=102; _auto_low=1 ;;
+esac
+if [ -n "${RECOVERY_KEY_GPIO:-}" ]; then
+    RECOVERY_KEY_ACTIVE_LOW="${RECOVERY_KEY_ACTIVE_LOW:-1}"
+else
+    RECOVERY_KEY_GPIO="$_auto_gpio"
+    RECOVERY_KEY_ACTIVE_LOW="$_auto_low"
+fi
+if [ -n "$RECOVERY_KEY_GPIO" ]; then
+    WANT_KEY_LINE="gpio=${RECOVERY_KEY_GPIO} active_low=${RECOVERY_KEY_ACTIVE_LOW:-1}"
+else
+    WANT_KEY_LINE="none"
+fi
+
+# --- Per-board lk2nd compatible ---------------------------------------------
+# lk2nd compatible picks the &lk2nd child node in the bundled DTB
+# (model + lk2nd,dtb-files) and is compiled into lk1st (cmdline
+# lk2nd.compatible=..., fastboot lk2nd:compatible).  SP970 has its own
+# node; every other board keeps the historical yiming default.
+_auto_compat="yiming,uz801-v3"
+case "$FW_NAME" in
+    *sp970*) _auto_compat="sp970,sp970-b-v6" ;;
+esac
+LK2ND_COMPATIBLE="${LK2ND_COMPATIBLE:-$_auto_compat}"
+WANT_COMPAT_LINE="$LK2ND_COMPATIBLE"
+
+LK_BUILDDIR="$BUILDDIR/lk2nd/build-lk1st-msm8916"
+KEY_STAMP="$BUILDDIR/.recovery_key.stamp"
+COMPAT_STAMP="$BUILDDIR/.lk2nd_compatible.stamp"
+
+# Force a rebuild when the recovery-key setting changes between boards, so a
+# lk2nd binary cached from a previous board is never silently reused.
+if [ -f "$LK_BUILDDIR/emmc_appsboot.mbn" ] && \
+   [ "$(cat "$KEY_STAMP" 2>/dev/null)" != "$WANT_KEY_LINE" ]; then
+    echo "[+] recovery key setting changed ($(cat "$KEY_STAMP" 2>/dev/null || echo none) -> $WANT_KEY_LINE); forcing lk2nd rebuild"
+    rm -f "$LK_BUILDDIR/emmc_appsboot.mbn"
+fi
+
+# Same cache guard for the board compatible: an aboot built for another
+# board references a &lk2nd node (and dtb-files hint) that does not exist
+# for this board, so a compatible change must force a rebuild too.
+if [ -f "$LK_BUILDDIR/emmc_appsboot.mbn" ] && \
+   [ "$(cat "$COMPAT_STAMP" 2>/dev/null)" != "$WANT_COMPAT_LINE" ]; then
+    echo "[+] lk2nd compatible changed ($(cat "$COMPAT_STAMP" 2>/dev/null || echo none) -> $WANT_COMPAT_LINE); forcing lk2nd rebuild"
+    rm -f "$LK_BUILDDIR/emmc_appsboot.mbn"
+fi
+
+###############################################################################
+# Build lk2nd
+###############################################################################
+
 echo "[+] Compiling lk2nd..."
 
 if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
@@ -194,7 +272,7 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
 (
     cd "$BUILDDIR/lk2nd"
 
-    # Project patches (recovery key GPIO + boot-failover counter).
+    # Project patches (recovery key GPIO + boot-failover counter + SP970 node).
     LK2ND_PATCHES="$(dirname "$TOPDIR")/msm89xx/image/lk2nd-patches"
     if [ -d "$LK2ND_PATCHES" ]; then
         for p in "$LK2ND_PATCHES"/*.patch; do
@@ -202,47 +280,6 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
             echo "[+] Applying $(basename "$p")"
             patch -p1 --forward < "$p"
         done
-    fi
-
-    # --- Per-board recovery-key selection -------------------------------------
-    # The recovery key is the GPIO lk2nd samples at power-on to decide whether
-    # to boot the recovery partition.  It is board-specific:
-    #   * mf800b / mifib-v12 are buttonless; their reset button is wired to
-    #     TLMM GPIO102 (active-low) and is safe to use as the recovery key.
-    #   * mf800b-lcd (H807 Pro) uses reset button GPIO23 (active-low).
-    #   * hmuf02v5 (== hmu05, same board) has its reset button on TLMM GPIO37,
-    #     which is ALSO the EDL strap: holding it at power-on drops the SoC
-    #     straight into EDL before lk2nd runs, so it can never act as a
-    #     recovery key.  Leave it unset there - recovery stays reachable via
-    #     `reboot recovery` and the 3-strike auto-failover.
-    # Derive the family from the firmware.zip path ($1); an explicit
-    # RECOVERY_KEY_GPIO env var still overrides the auto-detection.
-    FW_NAME="$(basename "${OUT_FILE%.zip}")"
-    _auto_gpio=""; _auto_low=""
-    case "$FW_NAME" in
-        *mf800b-lcd*) _auto_gpio=23; _auto_low=1 ;;
-        *mifib-v12*|*mf800b*) _auto_gpio=102; _auto_low=1 ;;
-    esac
-    if [ -n "${RECOVERY_KEY_GPIO:-}" ]; then
-        RECOVERY_KEY_ACTIVE_LOW="${RECOVERY_KEY_ACTIVE_LOW:-1}"
-    else
-        RECOVERY_KEY_GPIO="$_auto_gpio"
-        RECOVERY_KEY_ACTIVE_LOW="$_auto_low"
-    fi
-    if [ -n "$RECOVERY_KEY_GPIO" ]; then
-        WANT_KEY_LINE="gpio=${RECOVERY_KEY_GPIO} active_low=${RECOVERY_KEY_ACTIVE_LOW:-1}"
-    else
-        WANT_KEY_LINE="none"
-    fi
-
-    # Force a rebuild when the recovery-key setting changes between boards, so a
-    # lk2nd binary cached from a previous board is never silently reused.
-    LK_BUILDDIR="$BUILDDIR/lk2nd/build-lk1st-msm8916"
-    KEY_STAMP="$BUILDDIR/.recovery_key.stamp"
-    if [ -f "$LK_BUILDDIR/emmc_appsboot.mbn" ] && \
-       [ "$(cat "$KEY_STAMP" 2>/dev/null)" != "$WANT_KEY_LINE" ]; then
-        echo "[+] recovery key setting changed ($(cat "$KEY_STAMP" 2>/dev/null || echo none) -> $WANT_KEY_LINE); forcing lk2nd rebuild"
-        rm -f "$LK_BUILDDIR/emmc_appsboot.mbn"
     fi
 
     # DEFINES must be set BEFORE the project include is read.
@@ -270,6 +307,7 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
     } > project/lk1st-msm8916.mk.new
     mv project/lk1st-msm8916.mk.new project/lk1st-msm8916.mk
     echo "$WANT_KEY_LINE" > "$KEY_STAMP"
+    echo "$WANT_COMPAT_LINE" > "$COMPAT_STAMP"
 
     grep -qxF 'DEFINES += USE_TARGET_HS200_CAPS=1' \
         project/lk1st-msm8916.mk || \
@@ -280,7 +318,7 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
 
     make \
         LK2ND_BUNDLE_DTB="msm8916-512mb-mtp.dtb" \
-        LK2ND_COMPATIBLE="yiming,uz801-v3" \
+        LK2ND_COMPATIBLE="$LK2ND_COMPATIBLE" \
         TOOLCHAIN_PREFIX="$ARM_CROSS" \
         lk1st-msm8916
 

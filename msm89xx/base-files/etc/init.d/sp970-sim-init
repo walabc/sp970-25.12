@@ -1,0 +1,486 @@
+#!/bin/sh /etc/rc.common
+#
+# sp970-sim-init - pre-ModemManager SIM/UIM provisioning for SP970 (SP970-B-V6 /
+#                  SP970-HW-V5 / BP005) on OpenWrt 25.12 (qmicli 1.36, MM 1.24).
+#
+# DRAFT, host-side only.  Not run on the device yet.
+#
+# Why this exists
+#   sp970-alpine and sp970-debian observed that the SP970's N958St modem can
+#   report UIM Get Slot Status NotSupported; their workaround activates UIM
+#   provisioning before ModemManager starts.  OpenWrt 25.12 ships
+#   ModemManager 1.24.0 (START=70) and libqmi/qmicli 1.36.0.
+#
+# Default state
+#   UCI enabled defaults to 0: first boot with 25.12 must establish the bare
+#   ModemManager 1.24 + akbar patch 0005 baseline (A/B) before this unverified
+#   provisioning step is turned on manually:
+#       uci set sp970-sim-init.general.enabled='1'
+#       uci commit sp970-sim-init
+#
+# Design notes
+#   * This intentionally does NOT use procd_open_instance: procd returns
+#     immediately, and ModemManager at START=70 could probe the modem while
+#     provisioning is still in progress.  A synchronous rc.common boot script
+#     (same pattern as uf896-modem-online) keeps the ordering guarantee; it
+#     runs as S65 before S70modemmanager and returns 0 even on errors.
+#   * Hard wall-clock bound: the whole run is capped at total_budget_s
+#     (clamped to <= 90 s).  Every phase has its own cap and every qmicli /
+#     microcom call is wrapped in timeout bounded by the remaining budget, so
+#     a missing SIM or a hung modem cannot stall boot for minutes.
+#   * A BusyBox flock non-blocking lock prevents concurrent invocations.
+#     (S65 boot ordering already serializes this script before ModemManager;
+#     the lock protects against a later manual/hotplug invocation racing it.)
+#   * QMI hygiene: every qmicli call is a short-lived client with a timeout;
+#     do not keep a QMI client open (ClientIdsExhausted is a known failure).
+#     The field-verified SP970 scripts call qmicli without -p before MM starts;
+#     if a qmi-proxy is already running, --device-open-proxy is an alternative
+#     to verify on 25.12.  No --device-open-proxy is used here.
+#   * RF-on: AT+CFUN=1 via BusyBox microcom is checked for exit status AND an
+#     "OK" response.  On any failure it falls back to qmicli
+#     --dms-set-operating-mode=online and verifies --dms-get-operating-mode
+#     reports online.  Both outcomes are logged truthfully; the fallback's
+#     equivalence to AT+CFUN=1 on N958St is still UNVERIFIED.
+#   * UNVERIFIED on OpenWrt 25.12: exact QMI/AT port names, whether the
+#     ModemManager 1.24 + akbar patch 0005 combination still needs this
+#     provisioning step at all, and the per-step timing values.
+#
+# Logs: logger -t sp970-sim-init and /tmp/sp970-sim-init.log
+
+START=65
+STOP=10
+
+. /lib/functions.sh
+
+LOG_TAG="sp970-sim-init"
+LOG_FILE="/tmp/sp970-sim-init.log"
+LOCK_FILE="/var/lock/sp970-sim-init.lock"
+
+ENABLED=0
+TOTAL_BUDGET_S=90
+QMI_WAIT_S=15
+AID_WAIT_S=15
+PROVISION_WAIT_S=20
+RF_WAIT_S=15
+POST_RF_WAIT_S=5
+REG_WAIT_S=20
+CMD_TIMEOUT_S=6
+POLL_S=2
+AT_TIMEOUT_S=6
+QMI_DEV="/dev/wwan0qmi0"
+AT_DEV="/dev/wwan0at0"
+USE_AT_CFUN=1
+UIM_SLOT=1
+
+QMICLI=""
+GLOBAL_DEADLINE=0
+PHASE_DEADLINE=0
+PHASE_CAP_S=0
+PHASE_START_TS=0
+PHASE_EFFECTIVE_S=0
+BUDGET_CLAMPED=0
+
+log() {
+	logger -t "$LOG_TAG" "$*" 2>/dev/null
+	printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" "$*" >> "$LOG_FILE" 2>/dev/null
+}
+
+to_uint() {
+	# $1 value, $2 default; prints a non-negative integer.
+	case "$1" in
+		''|*[!0-9]*) printf '%s\n' "$2" ;;
+		*) printf '%s\n' "$1" ;;
+	esac
+}
+
+is_sp970_board() {
+	local board
+	board="$(board_name 2>/dev/null)"
+	case "$board" in
+		*sp970*) return 0 ;;
+	esac
+	# Works even in early boot/hotplug where /tmp/sysinfo/board_name may not
+	# exist yet.  Matches "sp970,sp970-b-v6" in the DT compatible list.
+	[ -r /proc/device-tree/compatible ] &&
+		tr '\0' '\n' < /proc/device-tree/compatible | grep -q '^sp970,' && return 0
+	return 1
+}
+
+load_config() {
+	BUDGET_CLAMPED=0
+	config_load sp970-sim-init 2>/dev/null || return 0
+	config_get_bool ENABLED general enabled 0
+	config_get TOTAL_BUDGET_S general total_budget_s "$TOTAL_BUDGET_S"
+	config_get QMI_WAIT_S general qmi_wait_s "$QMI_WAIT_S"
+	config_get AID_WAIT_S general aid_wait_s "$AID_WAIT_S"
+	config_get PROVISION_WAIT_S general provision_wait_s "$PROVISION_WAIT_S"
+	config_get RF_WAIT_S general rf_wait_s "$RF_WAIT_S"
+	config_get POST_RF_WAIT_S general post_rf_wait_s "$POST_RF_WAIT_S"
+	config_get REG_WAIT_S general reg_wait_s "$REG_WAIT_S"
+	config_get CMD_TIMEOUT_S general cmd_timeout_s "$CMD_TIMEOUT_S"
+	config_get POLL_S general poll_s "$POLL_S"
+	config_get AT_TIMEOUT_S general at_timeout_s "$AT_TIMEOUT_S"
+	config_get QMI_DEV general qmi_dev "$QMI_DEV"
+	config_get AT_DEV general at_dev "$AT_DEV"
+	config_get_bool USE_AT_CFUN general use_at_cfun 1
+	config_get UIM_SLOT general uim_slot "$UIM_SLOT"
+
+	TOTAL_BUDGET_S="$(to_uint "$TOTAL_BUDGET_S" 90)"
+	QMI_WAIT_S="$(to_uint "$QMI_WAIT_S" 15)"
+	AID_WAIT_S="$(to_uint "$AID_WAIT_S" 15)"
+	PROVISION_WAIT_S="$(to_uint "$PROVISION_WAIT_S" 20)"
+	RF_WAIT_S="$(to_uint "$RF_WAIT_S" 15)"
+	POST_RF_WAIT_S="$(to_uint "$POST_RF_WAIT_S" 5)"
+	REG_WAIT_S="$(to_uint "$REG_WAIT_S" 20)"
+	CMD_TIMEOUT_S="$(to_uint "$CMD_TIMEOUT_S" 6)"
+	POLL_S="$(to_uint "$POLL_S" 2)"
+	AT_TIMEOUT_S="$(to_uint "$AT_TIMEOUT_S" 6)"
+	UIM_SLOT="$(to_uint "$UIM_SLOT" 1)"
+
+	# Hard upper bound: never let configuration stretch the synchronous S65
+	# block past 90 seconds.
+	[ "$TOTAL_BUDGET_S" -ge 1 ] 2>/dev/null || TOTAL_BUDGET_S=90
+	if [ "$TOTAL_BUDGET_S" -gt 90 ]; then
+		TOTAL_BUDGET_S=90
+		BUDGET_CLAMPED=1
+	fi
+	[ "$CMD_TIMEOUT_S" -ge 1 ] 2>/dev/null || CMD_TIMEOUT_S=1
+	[ "$POLL_S" -ge 1 ] 2>/dev/null || POLL_S=1
+	[ "$AT_TIMEOUT_S" -ge 1 ] 2>/dev/null || AT_TIMEOUT_S=1
+}
+
+now_s() {
+	date +%s
+}
+
+budget_init() {
+	GLOBAL_DEADLINE=$(( $(now_s) + TOTAL_BUDGET_S ))
+	PHASE_DEADLINE=$GLOBAL_DEADLINE
+}
+
+phase_start() {
+	# $1 = phase cap in seconds, clamped to the global deadline.
+	PHASE_START_TS="$(now_s)"
+	PHASE_CAP_S="$(to_uint "$1" 0)"
+	PHASE_DEADLINE=$((PHASE_START_TS + PHASE_CAP_S))
+	[ "$PHASE_DEADLINE" -gt "$GLOBAL_DEADLINE" ] && PHASE_DEADLINE=$GLOBAL_DEADLINE
+	PHASE_EFFECTIVE_S=$((PHASE_DEADLINE - PHASE_START_TS))
+	[ "$PHASE_EFFECTIVE_S" -lt 0 ] && PHASE_EFFECTIVE_S=0
+}
+
+time_left() {
+	local now end left
+	now="$(now_s)"
+	end="$GLOBAL_DEADLINE"
+	[ "$PHASE_DEADLINE" -lt "$end" ] && end="$PHASE_DEADLINE"
+	left=$((end - now))
+	[ "$left" -lt 0 ] && left=0
+	printf '%s\n' "$left"
+}
+
+sleep_bounded() {
+	# Sleep $1 seconds, but never past the current phase/global deadline.
+	local want left
+	want="$(to_uint "$1" 1)"
+	left="$(time_left)"
+	[ "$left" -gt 0 ] || return 0
+	[ "$want" -gt "$left" ] && want="$left"
+	sleep "$want"
+}
+
+phase_elapsed() {
+	local elapsed
+	elapsed=$(( $(now_s) - PHASE_START_TS ))
+	[ "$elapsed" -lt 0 ] && elapsed=0
+	printf '%s\n' "$elapsed"
+}
+
+qmi() {
+	# Short-lived, bounded qmicli client.  The timeout is the smaller of
+	# CMD_TIMEOUT_S and the remaining phase/global budget.
+	local left t
+	left="$(time_left)"
+	if [ "$left" -le 0 ]; then
+		return 124
+	fi
+	t="$CMD_TIMEOUT_S"
+	[ "$left" -lt "$t" ] && t="$left"
+	timeout "$t" "$QMICLI" -d "$QMI_DEV" "$@"
+}
+
+sanitize_log_text() {
+	# Keep control characters and huge modem dumps out of the log.
+	# Do not rely on BusyBox tr [[:print:]] classes (FEATURE_TR_CLASSES is
+	# disabled in the target's busybox .config); use explicit octal ranges.
+	printf '%s' "$1" | tr '\r\n\t' '   ' | \
+		tr -d '\000-\010\013\014\016-\037\177' | cut -c1-200
+}
+
+usim_card_status() {
+	qmi --uim-get-card-status 2>/dev/null
+}
+
+usim_ready() {
+	usim_card_status | grep -q "Application state: 'ready'"
+}
+
+discover_aid() {
+	# libqmi 1.36.0's qmicli_get_raw_data_printable() prints the AID as
+	# colon-separated bytes, e.g. "A0:00:00:08:71:00:2F:F4:5F:F0:01"
+	# (qmicli-uim.c / qmicli-helpers.c).  Older fixtures used continuous hex.
+	# Accept either form on the same line after "Application ID:" or on the
+	# following line, strip colons and whitespace, then require an even-length
+	# hex token (>= 4 chars).  Never mistake "Application state: 'ready'"
+	# for an AID.
+	usim_card_status | awk '
+		function clean(s) {
+			gsub(/["'"'"' \t\r]/, "", s)
+			gsub(/:/, "", s)
+			return s
+		}
+		function valid_hex(s) {
+			return length(s) >= 4 && (length(s) % 2) == 0 && s ~ /^[0-9A-Fa-f]+$/
+		}
+		tolower($0) ~ /usim/ { in_usim = 1 }
+		in_usim && /Application ID:/ {
+			line = $0
+			sub(/^[^:]*:[ \t]*/, "", line)
+			line = clean(line)
+			if (valid_hex(line)) {
+				print line
+				exit
+			}
+			if ((getline nxt) > 0) {
+				nxt = clean(nxt)
+				if (valid_hex(nxt)) {
+					print nxt
+					exit
+				}
+			}
+		}
+	'
+}
+
+provision() {
+	# $1 = AID.  Caller inspects the exit status and usim_ready().
+	qmi --uim-change-provisioning-session="session-type=primary-gw-provisioning,activate=yes,slot=${UIM_SLOT},aid=$1" >/dev/null 2>&1
+}
+
+at_cfun_on() {
+	# Returns 0 only when microcom exited cleanly AND the modem replied "OK".
+	local out rc at_ms left t
+	[ "$USE_AT_CFUN" = "1" ] || {
+		log "AT+CFUN=1 disabled by use_at_cfun=0"
+		return 1
+	}
+	[ -e "$AT_DEV" ] || {
+		log "AT port $AT_DEV not present; AT+CFUN=1 skipped"
+		return 1
+	}
+	command -v microcom >/dev/null 2>&1 || {
+		log "microcom applet not found; AT+CFUN=1 skipped"
+		return 1
+	}
+	left="$(time_left)"
+	[ "$left" -gt 0 ] || return 1
+	t="$AT_TIMEOUT_S"
+	[ "$left" -lt "$t" ] && t="$left"
+	at_ms=$((t * 1000))
+	out="$(printf 'AT+CFUN=1\r' | timeout "$t" microcom -t "$at_ms" "$AT_DEV" 2>&1)"
+	rc=$?
+	log "AT+CFUN=1 via $AT_DEV: rc=$rc output=\"$(sanitize_log_text "$out")\""
+	[ "$rc" -eq 0 ] || return 1
+	printf '%s' "$out" | grep -q 'OK' || return 1
+	return 0
+}
+
+online_fallback() {
+	# Returns 0 only when --dms-set-operating-mode=online succeeds AND a
+	# follow-up --dms-get-operating-mode reports Mode: 'online'.
+	local out rc
+	qmi --dms-set-operating-mode=online >/dev/null 2>&1
+	rc=$?
+	log "qmicli --dms-set-operating-mode=online: rc=$rc"
+	[ "$rc" -eq 0 ] || return 1
+	out="$(qmi --dms-get-operating-mode 2>&1)"
+	rc=$?
+	log "qmicli --dms-get-operating-mode: rc=$rc output=\"$(sanitize_log_text "$out")\""
+	[ "$rc" -eq 0 ] || return 1
+	printf '%s' "$out" | grep -q "Mode: 'online'" || return 1
+	return 0
+}
+
+rf_on() {
+	if at_cfun_on; then
+		log "RF-on: AT+CFUN=1 verified (microcom rc=0, OK response)"
+		return 0
+	fi
+	log "RF-on: AT+CFUN=1 failed or unavailable; trying qmicli DMS online fallback (UNVERIFIED for N958St)"
+	if online_fallback; then
+		log "RF-on: qmicli online fallback verified (Mode: 'online')"
+		return 0
+	fi
+	log "RF-on: FAILED - neither AT+CFUN=1 nor qmicli online fallback reached online mode"
+	return 1
+}
+
+_run_body() {
+	local i aid="" ready=0 rc=0 dev_ready=0 registered=0 rf_ok=0 elapsed=""
+
+	if [ "${BUDGET_CLAMPED:-0}" = "1" ]; then
+		log "total_budget_s exceeds 90s; clamped to 90s"
+	fi
+
+	QMICLI="$(command -v qmicli 2>/dev/null)"
+	if [ -z "$QMICLI" ]; then
+		log "qmicli not found (qmi-utils missing?); SIM provisioning skipped"
+		return 0
+	fi
+	if ! command -v timeout >/dev/null 2>&1; then
+		log "timeout not found; SIM provisioning skipped"
+		return 0
+	fi
+
+	budget_init
+	log "start (board=$(board_name 2>/dev/null || echo unknown), qmi=$QMI_DEV, at=$AT_DEV, budget=${TOTAL_BUDGET_S}s)"
+
+	# 1. Wait for the QMI port (bounded by QMI_WAIT_S and global budget).
+	phase_start "$QMI_WAIT_S"
+	i=0
+	while [ ! -e "$QMI_DEV" ] && [ "$(time_left)" -gt 0 ]; do
+		sleep_bounded 1
+		i=$((i + 1))
+	done
+	if [ ! -e "$QMI_DEV" ]; then
+		elapsed="$(phase_elapsed)"
+		log "no QMI port $QMI_DEV within phase budget (configured=${QMI_WAIT_S}s, effective=${PHASE_EFFECTIVE_S}s, elapsed=${elapsed}s, slept=${i}s); stopping"
+		return 0
+	fi
+	dev_ready=1
+	log "QMI port ready after ~${i}s"
+
+	# 2. Discover the USIM AID (bounded by AID_WAIT_S).
+	phase_start "$AID_WAIT_S"
+	i=0
+	while [ "$(time_left)" -gt 0 ]; do
+		aid="$(discover_aid)"
+		[ -n "$aid" ] && break
+		sleep_bounded "$POLL_S"
+		i=$((i + 1))
+	done
+	if [ -z "$aid" ]; then
+		elapsed="$(phase_elapsed)"
+		log "USIM AID not found within AID phase budget (configured=${AID_WAIT_S}s, effective=${PHASE_EFFECTIVE_S}s, elapsed=${elapsed}s, polls=$i); stopping"
+		return 0
+	fi
+	log "USIM AID discovered after $i poll(s): $aid"
+
+	# 3. Provision until the card reports ready (bounded by PROVISION_WAIT_S).
+	phase_start "$PROVISION_WAIT_S"
+	i=0
+	while [ "$(time_left)" -gt 0 ]; do
+		i=$((i + 1))
+		provision "$aid"
+		rc=$?
+		sleep_bounded "$POLL_S"
+		if usim_ready; then
+			ready=1
+			log "provisioning pass $i: qmicli rc=$rc, USIM ready"
+			break
+		fi
+		log "provisioning pass $i: qmicli rc=$rc, USIM not ready yet"
+	done
+	if [ "$ready" != "1" ]; then
+		elapsed="$(phase_elapsed)"
+		log "USIM not ready within provision phase budget (configured=${PROVISION_WAIT_S}s, effective=${PHASE_EFFECTIVE_S}s, elapsed=${elapsed}s, passes=$i); continuing"
+	fi
+
+	# 4. Enable RF: verified AT+CFUN=1 first, then verified qmicli online fallback.
+	phase_start "$RF_WAIT_S"
+	if rf_on; then
+		rf_ok=1
+	fi
+	sleep_bounded "$POLL_S"
+
+	# 5. Push registration with one more provisioning attempt (if budget remains).
+	phase_start "$POST_RF_WAIT_S"
+	if [ "$(time_left)" -gt 0 ]; then
+		provision "$aid"
+		log "post-RF provisioning push: qmicli rc=$? (rf_ok=$rf_ok)"
+	else
+		log "no budget left for post-RF provisioning push"
+	fi
+
+	# 6. Wait for network registration (bounded by REG_WAIT_S).
+	phase_start "$REG_WAIT_S"
+	i=0
+	while [ "$(time_left)" -gt 0 ]; do
+		if qmi --nas-get-serving-system 2>/dev/null | grep -q "Registration state: 'registered'"; then
+			registered=1
+			break
+		fi
+		sleep_bounded "$POLL_S"
+		i=$((i + 1))
+	done
+	log "finished: qmi_port=$dev_ready, aid=$aid, usim_ready=$ready, rf_on=$rf_ok, registered=$registered (reg polls=$i); ModemManager at START=70 will take over"
+	return 0
+}
+
+_locked_run() {
+	# Executed with fd 9 redirected by start(); if the lock file cannot be
+	# opened, the function is never entered and start() falls back to an
+	# unlocked run.  Do not use `exec 9>`: BusyBox ash/dash exit on its
+	# redirection failure before any `||` fallback can run.
+	if ! flock -n 9; then
+		log "another sp970-sim-init instance holds $LOCK_FILE; skipping this run"
+		return 75
+	fi
+
+	# F-02: truncate the shared log only after this instance owns the lock,
+	# so a losing concurrent instance cannot wipe the holder's early log.
+	: > "$LOG_FILE" 2>/dev/null
+	_run_body
+	return 0
+}
+
+start() {
+	local rc=0
+
+	load_config
+	is_sp970_board || return 0
+
+	if [ "${ENABLED:-0}" != "1" ]; then
+		log "disabled (UCI enabled=0); skipping pre-MM provisioning (A/B baseline mode)"
+		return 0
+	fi
+
+	mkdir -p "$(dirname "$LOCK_FILE")" 2>/dev/null
+
+	if command -v flock >/dev/null 2>&1; then
+		# FD 9 is opened by redirection on the function call, not by
+		# `exec 9>...`.  A failed open (or any unexpected nonzero status)
+		# reaches the fallback below without killing the script.
+		_locked_run 9>"$LOCK_FILE" 2>/dev/null
+		rc=$?
+		case "$rc" in
+			0|75) return 0 ;;
+			*)
+				log "cannot open lock $LOCK_FILE; continuing without lock"
+				_run_body
+				return 0
+				;;
+		esac
+	fi
+
+	log "flock applet missing; continuing without lock (S65 serial boot still orders before S70modemmanager)"
+	_run_body
+	return 0
+}
+
+boot() {
+	start
+}
+
+stop() {
+	:
+}

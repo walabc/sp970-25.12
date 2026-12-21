@@ -66,7 +66,7 @@ led_role_default()
 	case "$1" in
 		wifi)
 			case "$(cat "$BOARD_NAME_FILE" 2>/dev/null)" in
-				*hmuf02v5*) led_pick blue:wlan blue:wan ;;
+				*hmuf02v5*|*sp970*) led_pick blue:wlan blue:wan ;;
 				*)          led_pick green:wlan green:wan ;;
 			esac
 			;;
@@ -75,7 +75,7 @@ led_role_default()
 			;;
 		wan)
 			case "$(cat "$BOARD_NAME_FILE" 2>/dev/null)" in
-				*hmuf02v5*) led_pick green:wan green:wlan ;;
+				*hmuf02v5*|*sp970*) led_pick green:wan green:wlan ;;
 				*)          led_pick green:wan ;;
 			esac
 			;;
@@ -84,7 +84,7 @@ led_role_default()
 			;;
 		data)
 			case "$(cat "$BOARD_NAME_FILE" 2>/dev/null)" in
-				*hmuf02v5*) return 1 ;;
+				*hmuf02v5*|*sp970*) return 1 ;;
 				*)          led_pick blue:wan blue:wlan ;;
 			esac
 			;;

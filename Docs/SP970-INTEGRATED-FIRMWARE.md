@@ -1,0 +1,30 @@
+# SP970 25.12 integrated firmware
+
+This branch adds the SP970 board (HandsomeMod 25.12.6 base) and the following
+applications to the image:
+
+| Application | Package(s) | Upstream source |
+| --- | --- | --- |
+| Lucky | `lucky`, `luci-app-lucky`, `luci-i18n-lucky-zh-cn` | https://github.com/gdy666/luci-app-lucky (6a45642) |
+| EasyTier | `easytier`, `luci-app-easytier`, `luci-i18n-easytier-zh-cn` | https://github.com/EasyTier/luci-app-easytier (9c51d3f) |
+| homeproxy-w | `luci-app-homeproxy`, `luci-i18n-homeproxy-zh-cn`, local `sing-box114` 1.14.3 | https://github.com/walabc/homeproxy-w (aaf5be3) |
+| SMS forwarding | `luci-app-smsforward` (ModemManager by default), `mailsend` for SMS Manager's email action | https://github.com/xiaoguiday/luci-app-smsforward (3d02137) |
+
+System and LuCI default to Simplified Chinese. Chinese catalogs are included
+for custom LuCI apps (`clients`, `firmware-upgrade`, `led-setup`,
+`modem-watchdog`, `update-notify`, `usb-gadget`, `wifi-sta`) and for the new
+applications; SMS Manager already ships `zh_Hans`.
+
+SP970 production fixes retained from the production6/7 line: A2-pin DTB
+(`msm89xx/patches/891-...`), `use_at_cfun=0`, `auto_mobile=0`, 02 preinit boot
+guard, permission gate, wpad without ujail, 2.5G/2.4G defaults, early firmware
+dump, embedded recovery key, SMS Manager port healing, update-notify
+re-enabled with installed-package-only hotfix filtering.
+
+## CI
+
+Run the **OpenWrt Builder** workflow with `device=sp970`. It uses the repo's
+`build.sh`, checks out the `luci-app-cpu-perf` submodule and uploads the
+firmware artifacts. Without the `APK_SIGNING_KEY` repository secret the build
+generates an ephemeral CI signing key (fine for test artifacts, not for a
+published APK feed).

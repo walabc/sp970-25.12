@@ -1,0 +1,40 @@
+config general 'general'
+	# Enabled for the 25.12 formal candidate: the v2 baseline recorded the bare
+	# ModemManager state (SIM present / USIM detected, DMS locked-or-failed),
+	# and the v2 hand test with enabled=1 succeeded (USIM ready, qmicli online,
+	# LTE registered, wwan0 IPv4/IPv6 up with cmnet).  S65 sp970-sim-init now
+	# runs before ModemManager on every boot.
+	option enabled '1'
+	# Hard wall-clock cap for the synchronous S65 run; clamped to <= 90 s in
+	# sp970-sim-init even if a larger value is configured here.
+	option total_budget_s '90'
+	# Per-phase caps (seconds), all additionally bounded by total_budget_s.
+	# Cold first boot: msm-firmware-dumper runs at S60 now, but modem firmware
+	# reload/QMI port creation can still take 20-40 s; 15 s was too short on a
+	# fresh rootfs_data boot (observed 2026-12-21).
+	option qmi_wait_s '45'
+	option aid_wait_s '15'
+	option provision_wait_s '20'
+	option rf_wait_s '15'
+	option post_rf_wait_s '5'
+	option reg_wait_s '20'
+	# Per-command timeout for qmicli (seconds), also bounded by remaining budget.
+	option cmd_timeout_s '6'
+	# Poll gap between retries inside a phase (seconds).
+	option poll_s '2'
+	# microcom timeout for AT+CFUN=1 (seconds).
+	option at_timeout_s '6'
+	# QMI and AT ports created by qcom-qmi-helpers / bam-dmux.
+	# These names are the ones used by sp970-alpine/sp970-debian and the
+	# existing uf896-modem-online helper; verify on the first SP970 25.12 boot.
+	option qmi_dev '/dev/wwan0qmi0'
+	option at_dev '/dev/wwan0at0'
+	# 0 = use only qmicli --dms-set-operating-mode=online for RF-on.
+	# Raw AT+CFUN=1 timed out (rc=124, after printing OK) on SP970 and could
+	# leave the N958St baseband unstable across subsequent ModemManager
+	# probes (observed modem fatal a2_power.c:1189 and repeated QMI port
+	# reprobes on 2026-12-21). The qmicli DMS-online path was verified to
+	# bring up LTE without the fatal; keep raw AT disabled.
+	option use_at_cfun '0'
+	# UIM slot number used by the provisioning session (physical slot = 1).
+	option uim_slot '1'

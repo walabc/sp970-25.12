@@ -1,0 +1,14 @@
+# homeproxy-w
+
+> **独立维护项目（walabc）** — 本项目是 ImmortalWrt `homeproxy` 的独立维护分支，
+> **不再与上游 `immortalwrt/homeproxy` 同步**。所有差异见 [WALABC.md](WALABC.md)。
+>
+> 软件包名仍为 `luci-app-homeproxy`，可直接替换固件 feed 里的同名包。
+
+---
+
+TODO:
+- Subscription page slow response with a large number of nodes
+- Refactor nft rules
+- Move ACL settings to a dedicated page
+- Any other improvements

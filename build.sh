@@ -11,6 +11,7 @@
 #
 
 set -euo pipefail
+umask 022
 
 ###############################################################################
 # Variables
@@ -118,7 +119,10 @@ docker_compose() {
 
 docker_exec() {
     ensure_builder
-    docker_compose exec builder sh -c 'umask 022 && exec "$@"' sh "$@"
+    # Host runs as root (HOST_UID=0), so the container user is root and
+    # gnulib configure (tools/tar) aborts without this.  Standard OpenWrt
+    # build-as-root setting; scoped to the exec'd build process only.
+    docker_compose exec -e FORCE_UNSAFE_CONFIGURE=1 builder sh -c 'umask 022 && exec "$@"' sh "$@"
 }
 
 run_openwrt_make() {
@@ -320,6 +324,10 @@ ensure_openwrt() {
     clone_openwrt
 
     checkout_openwrt "$version"
+
+    # Keep git's 0644/0755 modes honest: core.filemode=false hides 0700
+    # permission drift in the OpenWrt worktree (SP970 25.12 rootfs bug).
+    git -C "$OPENWRT_DIR" config core.filemode true
 }
 
 
@@ -1410,6 +1418,9 @@ COMMAND="${1:-help}"
 if [ "$COMMAND" != "guard" ] || [ "${2:-}" = "--deep" ]; then
     check_requirements
 fi
+
+# Source-tree permission drift must be visible to git (task-42).
+git -C "$REPO_DIR" config core.filemode true 2>/dev/null || true
 
 case "$COMMAND" in
 

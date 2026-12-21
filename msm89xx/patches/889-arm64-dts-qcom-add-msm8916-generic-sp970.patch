@@ -1,0 +1,234 @@
+From: OpenWrt MSM8916 Maintainers
+Subject: [PATCH] arm64: dts: qcom: add msm8916-generic-sp970 (SP970)
+
+Add the SP970 (SP970-B-V6 / SP970-HW-V5 / BP005) device tree:
+WCN3660B for 5 GHz, GPIO114 physical SIM select, GPIO9/10/28 LEDs,
+GPIO107 reset key, GPIO110 usb-id extcon and ramoops.  See
+sp970/porting/research/notes.md and sp970/porting/board-support/README.md
+for evidence and TODOs.
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8916-generic-sp970.dts b/arch/arm64/boot/dts/qcom/msm8916-generic-sp970.dts
+new file mode 100644
+index 0000000..44c2764
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/msm8916-generic-sp970.dts
+@@ -0,0 +1,219 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * SP970 (silkscreen SP970-B-V6, system reports SP970-HW-V5, stock firmware
++ * M8916_MD.B19.APE03/BP005) 4G modem stick.
++ *
++ * DRAFT for OpenWrt 25.12 / Linux 6.12 review.  Every fact below is marked
++ * with its evidence level; see ../README.md and ../../research/notes.md.
++ *
++ * Compile target: arch/arm64/boot/dts/qcom/msm8916-generic-sp970.dts
++ */
++
++/dts-v1/;
++
++#include "msm8916-ufi.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	/* Keep the first compatible in sync with Device/generic-sp970
++	 * SUPPORTED_DEVICES and with tests/board-profile. */
++	model = "SP970 4G Modem Stick";
++	compatible = "sp970,sp970-b-v6", "qcom,msm8916";
++};
++
++/*
++ * USB role detection: TLMM GPIO110 "usb-id" GPIO extcon.
++ *
++ * This matches the currently working V5 HandsomeMod 21.03 DTB (read-only
++ * extraction in porting/design/current_boot.dts):
++ *   usb-id { compatible = "linux,extcon-usb-gpio";
++ *            id-gpio = <&tlmm 110 GPIO_ACTIVE_HIGH>;
++ *            pinctrl-0 = <&usb_id_default>; };
++ *   usb@78d9000: extcon = <&usb_id>, <&usb_id>; (no usb-role-switch)
++ *   usb_hs_phy:  extcon = <&usb_id>;
++ * Meanwhile stock SP970 decompile and OpenStick-Builder-General's SP970 dtsi
++ * describe the PM8916 usbin detector (&pm8916_usbin + usb-role-switch).
++ * The evidence conflicts; H-1 review chose the known-working current V5 DTB
++ * path as the default.  The pm8916_usbin alternative must NOT run at the same
++ * time; see the fallback note near &usb below.
++ */
++/ {
++	usb_id: usb-id {
++		compatible = "linux,extcon-usb-gpio";
++		id-gpio = <&tlmm 110 GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&usb_id_default>;
++	};
++};
++
++/* Disable the ufi.dtsi default PM8916 usbin extcon; only one provider may
++ * drive the USB role. */
++&pm8916_usbin {
++	status = "disabled";
++};
++
++/* V5 current DTB has no usb-role-switch; remove the ufi.dtsi property so the
++ * extcon-based role detection matches the working 21.03 setup. */
++&usb {
++	extcon = <&usb_id>, <&usb_id>;
++	/delete-property/ usb-role-switch;
++};
++
++&usb_hs_phy {
++	extcon = <&usb_id>;
++};
++
++/*
++ * Persistent kernel log: same address every other board in this target uses.
++ * Verified against the current V5/stock reserved-memory map (read-only):
++ *   mpss   0x86800000..0x8bd00000 (0x5500000 bytes)
++ *   ramoops 0x8db00000..0x8dc00000 (this node, 1 MiB)
++ *   legacy fixed wcnss 0x8df00000..0x8e500000, mba 0x8ea00000
++ * The 0x8db00000 region is outside the mpss carveout and is reserved here so
++ * mainline dynamic wcnss/mba/venus allocations cannot claim it.
++ * UNVERIFIED ON HARDWARE: pstore readback after a controlled panic.
++ */
++&reserved_memory {
++	ramoops@8db00000 {
++		compatible = "ramoops";
++		reg = <0x0 0x8db00000 0x0 0x00100000>;
++		record-size = <0x00040000>;
++		console-size = <0x00040000>;
++		pmsg-size = <0x00040000>;
++	};
++};
++
++/*
++ * WiFi / Bluetooth: SP970-HW-V5 carries WCN3660B, not the WCN3620 that
++ * msm8916-ufi.dtsi sets for the other boards.
++ * Evidence: current HandsomeMod V5 DTB (boot.img offset 5271394) has
++ *   iris { compatible = "qcom,wcn3660b"; };
++ * and stock SP970 decompiled DTS does too.
++ * Driver effect (Linux 6.12 drivers/net/wireless/ath/wcn36xx/main.c):
++ *   qcom,wcn3660b -> RF_IRIS_WCN3660 -> registers NL80211_BAND_5GHZ.
++ * Without this override 5 GHz disappears (WCN3620 gets 2.4 GHz only).
++ */
++&wcnss_iris {
++	compatible = "qcom,wcn3660b";
++};
++
++/*
++ * Reset button on TLMM GPIO107, KEY_RESTART (0x198).
++ *
++ * UNVERIFIED / CONFLICTING EVIDENCE (must be checked read-only on a live V5
++ * before this DTS is considered final):
++ *   - current V5 HandsomeMod DTB: GPIO107 GPIO_ACTIVE_LOW + bias-pull-up
++ *   - stock SP970 decompile and OpenStick-Builder-General gexing-sp970 dts:
++ *     GPIO107 GPIO_ACTIVE_HIGH + bias-pull-down
++ * This draft follows the currently running V5 DTB.  If the live pin idles
++ * high and goes low on press, change GPIO_ACTIVE_LOW -> GPIO_ACTIVE_HIGH and
++ * bias-pull-up -> bias-pull-down in both nodes together.
++ */
++&button_restart {
++	gpios = <&tlmm 107 GPIO_ACTIVE_LOW>;
++};
++
++&button_default {
++	pins = "gpio107";
++	bias-pull-up;
++};
++
++/*
++ * Indicator LEDs.
++ * Current V5 DTB physical map (verified from current_boot.dts):
++ *   GPIO9  = red:os       (default on / heartbeat)
++ *   GPIO10 = green:internet (4G/WAN)
++ *   GPIO28 = blue:wifi    (phy0tx)
++ * OpenWrt 25.12 names the labels by color:function so the shared LED
++ * monitors can resolve them:
++ *   red:power  GPIO9   (05_failsafe_window_led / 35_failsafe_usb prefer red)
++ *   green:wan  GPIO10  (modem-led-monitor signal)
++ *   blue:wlan  GPIO28  (wifi-led-monitor, like HMUF02-V5's blue Wi-Fi lamp)
++ * The corresponding leds.sh / diag.sh board branch is in
++ * base-files/patches/led-and-diag-sp970.patch.
++ */
++&led_r {
++	function = LED_FUNCTION_POWER;
++	color = <LED_COLOR_ID_RED>;
++	gpios = <&tlmm 9 GPIO_ACTIVE_HIGH>;
++	default-state = "on";
++};
++
++&led_g {
++	function = LED_FUNCTION_WAN;
++	color = <LED_COLOR_ID_GREEN>;
++	gpios = <&tlmm 10 GPIO_ACTIVE_HIGH>;
++	default-state = "off";
++};
++
++&led_b {
++	function = LED_FUNCTION_WLAN;
++	color = <LED_COLOR_ID_BLUE>;
++	gpios = <&tlmm 28 GPIO_ACTIVE_HIGH>;
++	default-state = "off";
++};
++
++&gpio_leds_default {
++	pins = "gpio9", "gpio10", "gpio28";
++};
++
++/*
++ * GPIO114: SIM slot select.  Evidence: current stock/decompiled SP970 DTS
++ * and OpenStick-Builder-General msm8916-gexing-sp970.dts call it "sim_sel",
++ * ACTIVE_HIGH, default off; handover notes say LOW selects the physical SIM.
++ * Hold it output-low from TLMM probe so the physical SIM is selected before
++ * any userspace service starts.
++ *
++ * NOTE: if hot-swap/insertion pulsing is required, this cannot remain a
++ * gpio-hog; it must become a gpio-leds node named sim_hotplug (see
++ * Docs/SIM_HOT_SWAP.md and msm89xx/base-files/usr/sbin/sim-hotplug).  No
++ * hot-swap requirement has been verified for SP970 V5 yet.
++ */
++&tlmm {
++	sim_sel {
++		gpio-hog;
++		gpios = <114 GPIO_ACTIVE_HIGH>;
++		output-low;
++		line-name = "sim_sel";
++	};
++
++	usb_id_default: usb-id-default {
++		pins = "gpio110";
++		function = "gpio";
++		drive-strength = <8>;
++		input-enable;
++		bias-pull-up;
++	};
++};
++
++/*
++ * USB extcon fallback (only if the GPIO110 path above fails on a live V5):
++ * if USB gadget/NCM role detection does not work with usb_id, revert to the
++ * stock/Debian PM8916 usbin setup instead of running both providers:
++ *
++ *   1. remove the usb_id node and usb_id_default pinctrl above;
++ *   2. &pm8916_usbin { status = "okay"; };
++ *   3. &usb { extcon = <&pm8916_usbin>; usb-role-switch; };
++ *      &usb_hs_phy { extcon = <&pm8916_usbin>; };
++ *
++ * This fallback is NOT active in the draft and is marked unverified; the
++ * current V5 working DTB (GPIO110, no usb-role-switch) is the chosen default.
++ */
++
++/*
++ * Other differences from the old HandsomeMod 5.10 common dtsi to re-check if
++ * hardware misbehaves (no override in the draft):
++ *   - &memshare: old DTS disabled it because the modem sends a pointless
++ *     "query_size" memshare request.  msm8916-ufi.dtsi does not override it;
++ *     stock SP970 decompile leaves memshare present.  Test modem/GPS first.
++ *   - &lpass / &sound: old DTS enabled lpass and disabled sound; keep sound
++ *     disabled unless ufi-voice is enabled and verified.
++ *   - Regulators: old DTS pinned l1=1.225 V, l2=1.2 V and several l4..l18
++ *     values.  msm8916-ufi.dtsi relies on mainline msm8916-pm8916 defaults;
++ *     only override if WCNSS/modem rail failures are observed.
++ *   - UART console: old DTS used blsp1_uart2; 6.12 uses &blsp_uart2 from
++ *     ufi.dtsi.  Do not copy old SP970 UART pinctrl labels that are absent
++ *     from mainline (postmarketOS had to strip them).
++ */

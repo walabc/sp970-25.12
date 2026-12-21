@@ -78,19 +78,20 @@ for opt in readport sendport ussdport atport; do
 	set_opt "$opt" "$MODEM"
 done
 
-# --- SIM identity ----------------------------------------------------------
-# Prefer the modem's own QMI port; fall back to the first QMI device.
-QMI=$(mmcli -m "$MODEMNUM" -K 2>/dev/null |
-	sed -n 's#.*\(wwan[0-9][0-9]*qmi[0-9][0-9]*\).*#/dev/\1#p' | head -1)
-[ -n "$QMI" ] || QMI=$(ls /dev/wwan*qmi* 2>/dev/null | head -1)
-
+# --- SIM identity (ModemManager D-Bus only) --------------------------------
+# Never open /dev/wwan*qmi* with qmicli while ModemManager owns the modem.
+# On SP970 N958St that breaks ModemManager's QMI stream and triggers a
+# re-enumeration loop (Modem/N increments every ~12 s).  mmcli reuses
+# ModemManager's own client and is safe.
 IMSI=''
 MSISDN=''
-if [ -n "$QMI" ]; then
-	IMSI=$(qmicli -p -d "$QMI" --dms-uim-get-imsi 2>/dev/null |
-		sed -n "s/.*IMSI: '\([0-9][0-9]*\)'.*/\1/p" | head -1)
-	MSISDN=$(qmicli -p -d "$QMI" --dms-get-msisdn 2>/dev/null |
-		sed -n "s/.*[Nn]umber: *'\([+0-9][+0-9]*\)'.*/\1/p" | head -1)
+QMI=''
+SIMNUM=$(mmcli -m "$MODEMNUM" -K 2>/dev/null |
+	sed -n 's#.*ModemManager1/SIM/\([0-9][0-9]*\).*#\1#p' | head -1)
+if [ -n "$SIMNUM" ]; then
+	SIMKV=$(mmcli -i "$SIMNUM" -K 2>/dev/null)
+	IMSI=$(printf '%s\n' "$SIMKV" |
+		sed -n 's/^sim\.properties\.imsi *: *\([0-9][0-9]*\).*/\1/p' | head -1)
 fi
 
 mcc_to_cc() {

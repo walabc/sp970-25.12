@@ -1,0 +1,22 @@
+--- a/lk2nd/device/dts/msm8916/msm8916-512mb-mtp.dts
++++ b/lk2nd/device/dts/msm8916/msm8916-512mb-mtp.dts
+@@ -110,4 +110,19 @@
+ 			};
+ 		};
+ 	};
++	sp970 {
++		model = "SP970 4G Modem Stick";
++		compatible = "sp970,sp970-b-v6";
++
++		/*
++		 * Use this node with lk1st:
++		 * make ... LK2ND_BUNDLE_DTB="msm8916-512mb-mtp.dtb" LK2ND_COMPATIBLE="sp970,sp970-b-v6"
++		 *
++		 * Deliberately no gpio-keys here: SP970 reset GPIO107 polarity
++		 * and GPIO110 USB-id role are not yet hardware-verified; an
++		 * unverified key could force recovery/fastboot on every boot.
++		 */
++		lk2nd,dtb-files = "msm8916-generic-sp970";
++	};
++
+ };

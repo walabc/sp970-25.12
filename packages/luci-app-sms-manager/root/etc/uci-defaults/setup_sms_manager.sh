@@ -9,6 +9,7 @@ chmod +x /sbin/sms_manager_led.sh >/dev/null 2>&1 &
 chmod +x /etc/uci-defaults/off_sms_manager.sh >/dev/null 2>&1 &
 chmod +x /etc/uci-defaults/setup_sms_manager.sh >/dev/null 2>&1 &
 chmod +x /etc/init.d/sms_manager >/dev/null 2>&1 &
+/etc/init.d/sms_manager enable >/dev/null 2>&1
 
 chmod +x /usr/libexec/rpcd/sms_manager_sms_forward >/dev/null 2>&1 &
 

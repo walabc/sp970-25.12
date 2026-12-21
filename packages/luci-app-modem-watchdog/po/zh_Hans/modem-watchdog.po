@@ -1,0 +1,152 @@
+msgid ""
+msgstr ""
+"Language: zh_Hans\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Modem Watchdog"
+msgstr "调制解调器看门狗"
+
+msgid "Detects stalled LTE bearers and recovers the interface automatically. Changes take effect after saving and restarting the daemon."
+msgstr "检测停滞的 LTE 承载并自动恢复接口。保存并重启守护进程后更改才会生效。"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Stopped / not installed"
+msgstr "已停止 / 未安装"
+
+msgid "Current Status"
+msgstr "当前状态"
+
+msgid "Service"
+msgstr "服务"
+
+msgid "Daemon status"
+msgstr "守护进程状态"
+
+msgid "Watchdog Behaviour"
+msgstr "看门狗行为"
+
+msgid "Enable watchdog"
+msgstr "启用看门狗"
+
+msgid "Turn the stall-detection watchdog on or off entirely."
+msgstr "完全开启或关闭停滞检测看门狗。"
+
+msgid "Auto mobile (detect movement)"
+msgstr "自动移动模式（检测移动）"
+
+msgid "Automatically switch to the 30s/5s handover-safe profile when the serving cell changes (the device is moving), and revert to the stationary profile after a period of stillness. Boots into the stationary profile, so a parked device is unaffected. ON by default."
+msgstr "当服务小区发生变化（设备正在移动）时，自动切换到 30 秒/5 秒的切换安全配置；静止一段时间后再恢复为静止配置。启动时使用静止配置，因此停放中的设备不受影响。默认开启。"
+
+msgid "Mobile mode (force, manual)"
+msgstr "移动模式（强制，手动）"
+
+msgid "Force the 30s/5s stall-detection profile at all times (car, travel router) instead of auto-detecting movement. Only shown when Auto mobile is OFF; with Auto mobile ON this is unnecessary."
+msgstr "始终强制使用 30 秒/5 秒的停滞检测配置（适用于车载、旅行路由器），而非自动检测移动。仅在“自动移动模式”关闭时显示；开启“自动移动模式”时无需设置此项。"
+
+msgid "Mobile grace (seconds)"
+msgstr "移动宽限期（秒）"
+
+msgid "Keep the mobile profile this long after the last detected cell change before reverting to stationary."
+msgstr "检测到最后一次小区变化后，保持移动配置这么长时间，再恢复为静止配置。"
+
+msgid "Cell poll (seconds)"
+msgstr "小区轮询间隔（秒）"
+
+msgid "How often the watchdog samples the serving cell over ModemManager D-Bus to detect movement. Read-only; never wedges the modem."
+msgstr "看门狗通过 ModemManager D-Bus 采样服务小区以检测移动的频率。只读；绝不会使调制解调器卡死。"
+
+msgid "Stall timeout (seconds)"
+msgstr "停滞超时（秒）"
+
+msgid "How long the bearer is quiet before the watchdog declares a stall. Range 30–600; the manual_override config can set values below 30 but the script will clamp to 30."
+msgstr "承载无流量持续多久后，看门狗将其判定为停滞。范围为 30–600；manual_override 配置可设置小于 30 的值，但脚本会将其限制为 30。"
+
+msgid "Check interval (seconds)"
+msgstr "检查间隔（秒）"
+
+msgid "How often the watchdog checks RX counters."
+msgstr "看门狗检查 RX 计数器的频率。"
+
+msgid "Recovery cooldown (seconds)"
+msgstr "恢复冷却时间（秒）"
+
+msgid "Minimum gap between consecutive recovery attempts, so a flaky tower cannot flap the interface back-to-back."
+msgstr "连续两次恢复尝试之间的最短间隔，避免不稳定的基站导致接口接连反复震荡。"
+
+msgid "Keepalive (normally off)"
+msgstr "保活（通常关闭）"
+
+msgid "DNS keepalive"
+msgstr "DNS 保活"
+
+msgid "Sends a tiny DNS query every few minutes while idle to keep the modem’s RRC layer in RRC_CONNECTED. Stock Android does NOT do this — leave disabled unless you have a specific network that drops silent bearers."
+msgstr "空闲时每隔几分钟发送一次小型 DNS 查询，使调制解调器的 RRC 层保持在 RRC_CONNECTED。原生 Android 并不会这样做——除非所在网络会断开静默承载，否则请保持关闭。"
+
+msgid "Keepalive interval (seconds)"
+msgstr "保活间隔（秒）"
+
+msgid "Keepalive target"
+msgstr "保活目标"
+
+msgid "Hostname that get a DNS lookup each interval."
+msgstr "每个间隔执行一次 DNS 查询的主机名。"
+
+msgid "Recovery escalation"
+msgstr "恢复升级"
+
+msgid "Allow SSR restart (modem subsystem reset)"
+msgstr "允许 SSR 重启（调制解调器子系统重置）"
+
+msgid "Stage-3 ladder: restart the modem remoteproc. Android’s stock bam_dmux calls subsystem_restart(\"modem\") on the same A2 timeout sites, so this is parity. Disable ONLY if you want the modem state frozen for post-mortem analysis."
+msgstr "第 3 级恢复：重启调制解调器 remoteproc。Android 原生 bam_dmux 在相同的 A2 超时点会调用 subsystem_restart(\"modem\")，因此与之行为一致。仅在希望冻结调制解调器状态以进行事后分析时才禁用。"
+
+msgid "Bearer-down redrive (seconds)"
+msgstr "承载断开后重新拉起（秒）"
+
+msgid "A netifd \"down\" interface still down this long after a rebuild is stuck — the watchdog retriggers `ifup` and re-arms the proto."
+msgstr "接口重建后经过这么长时间仍处于 netifd \"down\" 状态，说明其已卡住——看门狗会重新触发 `ifup` 并重新激活协议。"
+
+msgid "Zombie-modem nudge (seconds)"
+msgstr "僵尸调制解调器唤醒（秒）"
+
+msgid "After a modem crash the baseband can land in a low-power zombie state (no modem object, no registration). This many seconds without a modem object triggers one qmicli --dms-set-operating-mode=online poke. Set to 0 to disable."
+msgstr "调制解调器崩溃后，基带可能进入低功耗僵尸状态（没有 modem 对象、未注册）。持续这么多秒没有 modem 对象时，会触发一次 qmicli --dms-set-operating-mode=online 唤醒操作。设为 0 可禁用。"
+
+msgid "Voice liveness hold"
+msgstr "语音存活保持"
+
+msgid "When the data bearer has no downlink, skip the recovery ladder (no interface rebuild, no SSR) while a call is in progress, or, for a SIM without data service, while the modem is alive for voice (IMS registered, or registered with live serving-cell measurements). Restarting the modem cannot bring data to a voice-only SIM."
+msgstr "当数据承载没有下行流量时，如果正在通话，或者对于没有数据服务的 SIM，在调制解调器仍可进行语音业务（已注册 IMS，或已注册且服务小区测量值持续更新）期间，跳过恢复流程（不重建接口，也不执行 SSR）。重启调制解调器也不会为纯语音 SIM 带来数据服务。"
+
+msgid "SIM data service"
+msgstr "SIM 数据服务"
+
+msgid "Auto (no downlink with this SIM since boot = no data service)"
+msgstr "自动（该 SIM 自启动以来没有下行流量 = 无数据服务）"
+
+msgid "Data SIM (only a call holds the ladder)"
+msgstr "数据 SIM（仅通话时保持恢复流程）"
+
+msgid "Voice-only SIM"
+msgstr "纯语音 SIM"
+
+msgid "Auto tracks the SIM by ICCID: a SIM swap starts over, a modem restart does not. Any downlink packet ends the hold."
+msgstr "自动模式按 ICCID 跟踪 SIM：更换 SIM 后重新开始，重启调制解调器则不会重置。任何下行数据包都会结束保持状态。"
+
+msgid "Voice hold recheck (seconds)"
+msgstr "语音保持复查间隔（秒）"
+
+msgid "How long a voice hold lasts before the watchdog checks again whether the modem is still alive for voice."
+msgstr "语音保持持续多久后，看门狗再次检查调制解调器是否仍可进行语音业务。"
+
+msgid "Drop modem default route during hold"
+msgstr "保持期间丢弃调制解调器默认路由"
+
+msgid "While a SIM without data service is held, remove the modem's default routes so traffic never falls back to the empty bearer (e.g. while the Wi-Fi station reconnects). Only while another uplink has a default route or had one in the last 5 minutes; with the modem as the only uplink the routes stay. They are restored when the hold ends. A data SIM keeps its routes."
+msgstr "在无数据服务的 SIM 处于保持状态期间，移除调制解调器的默认路由，避免流量回落到没有数据的承载上（例如 Wi-Fi 站点重新连接时）。仅当另一条上行链路拥有默认路由，或在最近 5 分钟内曾拥有默认路由时才执行；如果调制解调器是唯一的上行链路，则保留这些路由。保持结束后会恢复路由。数据 SIM 会保留其路由。"
+
+msgid "Watchdog restart requested; check status if anything looks wrong."
+msgstr "已请求重启看门狗；如有异常，请检查状态。"

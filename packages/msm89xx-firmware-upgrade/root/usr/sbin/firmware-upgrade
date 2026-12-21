@@ -278,7 +278,10 @@ hotfix_list() {
 		title="$(printf '%s' "$body" | jsonfilter -e "@.hotfixes[$i].title" 2>/dev/null)"
 		restart="$(printf '%s' "$body" | jsonfilter -e "@.hotfixes[$i].restart[*]" 2>/dev/null | tr '\n' ' ')"
 		inst="$(installed_version "$pkg")"
-		if [ -z "$inst" ] || [ "$(apk version -t "$inst" "$ver" 2>/dev/null)" = "<" ]; then
+		# Only installed, older packages need a hotfix.  The manifest is
+		# per-build and may list optional packages this image never shipped
+		# (LCD dashboard, printers, voice); do not advertise those as fixes.
+		if [ -n "$inst" ] && [ "$(apk version -t "$inst" "$ver" 2>/dev/null)" = "<" ]; then
 			printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$pkg" "$ver" "$title" "$restart"
 		fi
 		i=$((i + 1))

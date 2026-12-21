@@ -1,0 +1,19 @@
+--- a/arch/arm64/boot/dts/qcom/msm8916-generic-sp970.dts
++++ b/arch/arm64/boot/dts/qcom/msm8916-generic-sp970.dts
+@@ -217,3 +217,16 @@
+  *     ufi.dtsi.  Do not copy old SP970 UART pinctrl labels that are absent
+  *     from mainline (postmarketOS had to strip them).
+  */
++
++/*
++ * N958St on the SP970 board also wedges its A2 power handshake when the
++ * bam-dmux runtime-PM autosuspend releases the A2 vote, asserting
++ * a2_power.c:1189 (observed 2026-12-21 after 13 and 23 minutes of LTE idle
++ * with raw AT disabled and location polling off).  Set qcom,a2-pin so
++ * bam_dmux_probe() calls pm_runtime_forbid() and keeps A2 powered, matching
++ * the HMUF02-V5 / UF02 boards.  A userspace power/control=on test was
++ * stable;  this DT property makes the invariant part of the boot image.
++ */
++&bam_dmux {
++	qcom,a2-pin;
++};

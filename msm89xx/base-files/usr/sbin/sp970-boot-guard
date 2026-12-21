@@ -1,0 +1,56 @@
+#!/bin/sh
+# Passive production boot watchdog. Armed before mount_root; it waits for the
+# normal boot's late S99zboot-good marker. A stale marker is removed once the
+# overlay is mounted, so a previous boot can never defuse this boot.
+WAIT_S="${SP970_BOOT_GUARD_S:-300}"
+MARK="/overlay/boot-good"
+LOG="/overlay/boot-guard.log"
+START="$(cut -d' ' -f1 /proc/uptime 2>/dev/null)"
+[ -n "$START" ] || START=0
+
+log() {
+	if [ -d /overlay ]; then
+		printf '%s %s\n' "$(cat /proc/uptime 2>/dev/null | cut -d' ' -f1)" "$*" >>"$LOG" 2>/dev/null
+	fi
+}
+
+log "boot guard launched before mount_root: waiting up to ${WAIT_S}s for $MARK"
+cleared=0
+while :; do
+	if [ "$cleared" -eq 0 ] && grep -q ' /overlay ' /proc/mounts 2>/dev/null; then
+		rm -f "$MARK"
+		cleared=1
+		log "overlay mounted and stale marker cleared; timer started at guard launch"
+	fi
+	if [ "$cleared" -eq 1 ] && [ -f "$MARK" ]; then
+		log "OK: marker appeared; normal LAN/SSH path is usable"
+		exit 0
+	fi
+	now="$(cut -d' ' -f1 /proc/uptime 2>/dev/null)"
+	[ -n "$now" ] || now="$START"
+	elapsed="$(awk -v a="$START" -v b="$now" 'BEGIN { printf "%d", (b-a) }')"
+	if [ "$elapsed" -ge "$WAIT_S" ]; then
+		break
+	fi
+	sleep 1
+done
+
+if [ -d /overlay ]; then
+	{
+		echo "=== SP970 production boot guard TIMEOUT (${WAIT_S}s) ==="
+		echo "uptime: $(cat /proc/uptime 2>/dev/null)"
+		echo "cmdline: $(cat /proc/cmdline 2>/dev/null)"
+		echo "=== mounts ==="
+		cat /proc/mounts 2>/dev/null
+		echo "=== net ==="
+		ip addr 2>/dev/null
+		echo "=== processes ==="
+		ps w 2>/dev/null
+		echo "=== dmesg ==="
+		dmesg 2>/dev/null
+	} >>"$LOG" 2>&1
+fi
+echo "SP970 boot guard TIMEOUT: rebooting to EDL" >/dev/kmsg 2>/dev/null || true
+sync
+/sbin/reboot-edl -f
+exit 0

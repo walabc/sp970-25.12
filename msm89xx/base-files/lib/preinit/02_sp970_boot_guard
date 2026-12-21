@@ -1,0 +1,18 @@
+#!/bin/sh
+# SP970 production boot guard (early registration).
+# Registers before failsafe-wait, mount_root and config_generate so the passive
+# watchdog also covers failures in 30..85. It does not create a login, USB
+# gadget, or network interface. Failsafe boots are skipped. The watchdog clears
+# any stale /overlay/boot-good once /overlay is mounted and arms a 300 s
+# deadline from this early point; the late S99zboot-good service writes the
+# marker only after the normal usb0/br-lan/dropbear path is usable.
+
+sp970_boot_guard_arm() {
+	grep -q 'failsafe=' /proc/cmdline 2>/dev/null && return 0
+	[ -r /proc/device-tree/compatible ] || return 0
+	tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | grep -q '^sp970,' || return 0
+	[ -x /usr/sbin/sp970-boot-guard ] || return 0
+	start-stop-daemon -Sb -p /dev/null -- /usr/sbin/sp970-boot-guard >/dev/null 2>&1
+}
+
+boot_hook_add preinit_main sp970_boot_guard_arm

@@ -1,11 +1,6 @@
 #!/bin/sh
-# 
-# Copyright 2026 Rafał Wabik (IceG) - From eko.one.pl forum
-# Licensed to the GNU General Public License v3.0.
-# 
-
-/etc/init.d/sms_manager stop >/dev/null 2>&1 &
-/etc/init.d/sms_manager disable >/dev/null 2>&1 &
-/etc/init.d/sms_manager disable >/dev/null 2>&1 &
- 
+# Keep the SMS Manager service enabled on SP970.  The original vendor script
+# stopped and disabled it on first boot, which left readport empty and made
+# LuCI show "please configure SMS reading modem first".  The LED daemon is
+# also the readport keeper; the UI needs it to follow ModemManager indices.
 exit 0

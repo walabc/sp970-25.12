@@ -8,7 +8,20 @@ board_config_update
 
 # MSM8916 4G USB dongles operate as Wi-Fi / USB router without eth0
 ucidef_set_interface_lan "usb0"
-ucidef_set_country "US"
+
+# SP970 ships with 2.4 GHz Wi-Fi for the CN market; other MSM8916 boards keep
+# the previous US default.  board_name is created by preinit 02_sysinfo before
+# board.d runs; fall back to the DT compatible string if it is missing.
+case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+	*sp970*) ucidef_set_country "CN" ;;
+	*)
+		if tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | grep -q '^sp970,'; then
+			ucidef_set_country "CN"
+		else
+			ucidef_set_country "US"
+		fi
+		;;
+esac
 ucidef_set_wireless "all" "OpenWrt" "none"
 
 board_config_flush

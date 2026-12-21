@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+# SP970 only: run the one-shot Qualcomm firmware dump before S65 sp970-sim-init
+# and S70 ModemManager on a cold first boot.  The stock S95 dump runs too late:
+# sp970-sim-init has a total wall-clock budget and would give up waiting for
+# /dev/wwan0qmi0 before the first dump reloads the modem.  The S95 instance is
+# idempotent via /lib/firmware/DUMPED and exits when this succeeds.
+START=60
+
+start() {
+	[ -r /proc/device-tree/compatible ] || return 0
+	tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | grep -q '^sp970,' || return 0
+	[ -f /lib/firmware/DUMPED ] && return 0
+	[ -x /etc/init.d/msm-firmware-dumper ] || return 0
+	logger -t sp970-early-fw-dump "firmware not dumped; running msm-firmware-dumper before SIM init"
+	/etc/init.d/msm-firmware-dumper start
+}
+
+stop() {
+	:
+}

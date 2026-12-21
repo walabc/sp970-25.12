@@ -39,7 +39,8 @@ pick_led() {
 # green lamp is the LTE one.  The HMUF02-V5 device tree called the blue lamp
 # blue:wan before the function swap, so accept either spelling.
 case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
-    *hmuf02v5*) WLAN_GREEN="$(pick_led blue:wlan blue:wan)" || WLAN_GREEN="" ;;
+    # BOARDS: sp970 shares the HMUF02-V5 lamp layout (blue Wi-Fi, green WAN)
+    *hmuf02v5*|*sp970*) WLAN_GREEN="$(pick_led blue:wlan blue:wan)" || WLAN_GREEN="" ;;
     *)          WLAN_GREEN="$(pick_led green:wlan green:wan)" || WLAN_GREEN="" ;;
 esac
 WLAN_RED="$(pick_led red:wlan)" || WLAN_RED=""

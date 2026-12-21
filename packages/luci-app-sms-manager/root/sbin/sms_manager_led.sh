@@ -39,19 +39,14 @@ while true; do
 	SMSD=$(echo "$SMSC" | tr -dc '0-9')
 	SMSD=${SMSD:-0}
 
-	if [ -z "$DEV" ] || [ -z "$LEDX" ]; then
-		sleep 15
-		continue
-	fi
-
 	MODEM_PATH="$DEV"
-	MODEM_NUM=$(echo "$MODEM_PATH" | awk -F'/' '{print $NF}')
+	MODEM_NUM=""
+	[ -n "$MODEM_PATH" ] && MODEM_NUM=$(echo "$MODEM_PATH" | awk -F'/' '{print $NF}')
 
-	# A stored port can go stale: when the modem re-enumerates after an SSR or
-	# crash it comes back under a new index, so mmcli -m "$MODEM_NUM" fails.
-	# Re-resolve from ModemManager and heal the stored ports too, so the rest of
-	# the app points at the live modem.
-	if ! mmcli -m "$MODEM_NUM" --messaging-list-sms >/dev/null 2>&1; then
+	# Heal a missing or stale readport even when the LED feature is disabled.
+	# ModemManager re-enumerates the modem under a new index after a QMI
+	# reprobe; every SMS Manager page reads UCI readport, so it must follow.
+	if [ -z "$MODEM_NUM" ] || ! mmcli -m "$MODEM_NUM" --messaging-list-sms >/dev/null 2>&1; then
 		NEW=$(mmcli -L 2>/dev/null | sed -n 's#.*\(/org/freedesktop/ModemManager1/Modem/[0-9][0-9]*\).*#\1#p' | head -1)
 		if [ -n "$NEW" ]; then
 			for p in readport sendport ussdport atport; do
@@ -61,6 +56,12 @@ while true; do
 			MODEM_PATH="$NEW"
 			MODEM_NUM=$(echo "$MODEM_PATH" | awk -F'/' '{print $NF}')
 		fi
+	fi
+
+	# LED not configured: keep the stored readport fresh and skip LED work.
+	if [ -z "$MODEM_NUM" ] || [ -z "$LEDX" ]; then
+		sleep 15
+		continue
 	fi
 
 	# stdout is captured, not discarded -- redirecting it here made SMS_LIST
