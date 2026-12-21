@@ -9,7 +9,7 @@ config fullcone 'main'
 	option backend 'nft'
 	# Empty: derived from network.lan / network.wan
 	option lan_subnet ''
-	option wan_device ''
+	option wan_device 'wwan0'
 	# Empty: network.globals.ula_prefix
 	option lan6_subnet ''
 	# Inbound ports (UDP, and TCP with option tcp) kept for VPN / remote-access services on the router itself

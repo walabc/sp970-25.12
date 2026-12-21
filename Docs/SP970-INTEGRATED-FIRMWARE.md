@@ -32,3 +32,5 @@ generates an ephemeral CI signing key (fine for test artifacts, not for a
 published APK feed).
 
 SMS forwarding (`luci-app-smsforward`) is installed with `device=mm` and is disabled by default until SMTP credentials are entered in LuCI; enabling without credentials would spawn failing msmtp attempts. The handler itself is installed as `/usr/bin/sms_handler.sh`.
+
+FullCone NAT defaults to UDP-only with `wan_device=wwan0` (SP970 LTE modem); TCP and NAT66 remain disabled. Change WAN device in the Full Cone NAT page for other uplinks.
