@@ -8,6 +8,8 @@ applications to the image:
 | Lucky | `lucky`, `luci-app-lucky`, `luci-i18n-lucky-zh-cn` | https://github.com/gdy666/luci-app-lucky (6a45642) |
 | EasyTier | `easytier`, `luci-app-easytier`, `luci-i18n-easytier-zh-cn` | https://github.com/EasyTier/luci-app-easytier (9c51d3f) |
 | homeproxy-w | `luci-app-homeproxy`, `luci-i18n-homeproxy-zh-cn`, local `sing-box114` 1.14.3 | https://github.com/walabc/homeproxy-w (aaf5be3) |
+| FullCone NAT | `fullcone`, `luci-app-fullcone` (0ekk), translated Chinese UI | https://github.com/0ekk/openwrt-packages (ad6a5d0) |
+| BBR | `kmod-sched-bbr` + `luci-app-bbr` (Chinese UI, default enabled) | local package, existing kernel module |
 | SMS forwarding | `luci-app-smsforward` (ModemManager by default), `mailsend` for SMS Manager's email action | https://github.com/xiaoguiday/luci-app-smsforward (3d02137) |
 
 System and LuCI default to Simplified Chinese. Chinese catalogs are included
