@@ -1,5 +1,5 @@
-# Build output
-bin/
+# Build output (repo root only; package payloads may live in root/usr/bin)
+/bin/
 
 # OpenWrt source tree
 openwrt/

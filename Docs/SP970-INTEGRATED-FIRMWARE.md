@@ -30,3 +30,5 @@ Run the **OpenWrt Builder** workflow with `device=sp970`. It uses the repo's
 firmware artifacts. Without the `APK_SIGNING_KEY` repository secret the build
 generates an ephemeral CI signing key (fine for test artifacts, not for a
 published APK feed).
+
+SMS forwarding (`luci-app-smsforward`) is installed with `device=mm` and is disabled by default until SMTP credentials are entered in LuCI; enabling without credentials would spawn failing msmtp attempts. The handler itself is installed as `/usr/bin/sms_handler.sh`.
