@@ -34,3 +34,7 @@ published APK feed).
 SMS forwarding (`luci-app-smsforward`) is installed with `device=mm` and is disabled by default until SMTP credentials are entered in LuCI; enabling without credentials would spawn failing msmtp attempts. The handler itself is installed as `/usr/bin/sms_handler.sh`.
 
 FullCone NAT defaults to UDP-only with `wan_device=wwan0` (SP970 LTE modem); TCP and NAT66 remain disabled. Change WAN device in the Full Cone NAT page for other uplinks.
+
+## Self-contained package updates
+
+`msm89xx/image/sp970-updates81.tar.gz` is a sanitized package-update payload derived from the verified production7 + 81-update state: the 630 changed package files, 10 obsolete-file removals and the merged APK metadata (376 packages, world and scripts archive). No device configs, root hashes, wireless keys or host keys are included. On every squashfs image build for msm89xx, `Image/mkfs/squashfs-common` invokes `sp970-bake-updates.sh` (openwrt patch 815), which overlays this payload into the fresh rootfs before the permission gate and mksquashfs. The resulting clean image therefore carries the updated package versions without requiring a p15 overlay.

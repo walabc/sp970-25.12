@@ -1,0 +1,14 @@
+diff --git a/include/image.mk b/include/image.mk
+index c4d231babc..d9eabc1234 100644
+--- a/include/image.mk
++++ b/include/image.mk
+@@ -282,6 +282,9 @@ $(eval $(foreach S,$(NAND_BLOCKSIZE),$(call Image/mkfs/jffs2-nand/template,$(S)))
+ $(eval $(foreach S,$(JFFS2_BLOCKSIZE),$(call Image/mkfs/jffs2/template,$(S))))
+ 
+ define Image/mkfs/squashfs-common
++	@if [ "$(CONFIG_TARGET_msm89xx)" = "y" ]; then \
++		sh $(TOPDIR)/target/linux/msm89xx/image/sp970-bake-updates.sh $(call mkfs_target_dir,$(1)) || exit 1; \
++	fi
+ 	@if [ "$(CONFIG_TARGET_msm89xx)" = "y" ]; then \
+ 		python3 $(TOPDIR)/target/linux/msm89xx/image/rootfs-perm-gate.py check $(call mkfs_target_dir,$(1)) || exit 1; \
+ 	fi
