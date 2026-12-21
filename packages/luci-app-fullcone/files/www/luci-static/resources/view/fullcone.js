@@ -85,7 +85,7 @@ function render状态(st) {
 		[ _('模式'), (modes[st.mode] || st.mode) + (st.forced ? ' ' + _('（已强制启用，未保存到配置）') : '') ],
 		[ _('IPv6（NAT66）'), ipv6[st.ipv6] || ipv6.off ],
 		[ _('规则后端'), st.backend === 'legacy' ? _('旧版 iptables') : _('nftables') ],
-		[ _('内核模块'), st.module_已加载 ? _('已加载') : _('not 已加载') ],
+		[ _('内核模块'), st.module_已加载 ? _('已加载') : _('未加载') ],
 		[ _('LAN 子网'), st.lan || '-' ],
 		[ _('WAN 设备'), st.wan || '-' ],
 		[ _('发往 LAN 的入站 UDP 流'), renderFlows(st, 'udp') ],
@@ -113,7 +113,7 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.option(form.Flag, 'tcp', _('TCP'),
-			_('Also full cone for TCP: anyone on the internet can open a TCP connection to a port a LAN 主机 has connected from, while that connection lasts. 关闭: TCP keeps the normal masquerade.'));
+			_('同时为 TCP 启用全锥形：只要 LAN 主机保持连接，互联网上的任意主机都可以连接回该主机使用的 TCP 源端口。关闭时，TCP 保持普通地址伪装。'));
 		o.rmempty = false;
 
 		o = s.option(form.Flag, 'ipv6', _('IPv6（NAT66）'),
