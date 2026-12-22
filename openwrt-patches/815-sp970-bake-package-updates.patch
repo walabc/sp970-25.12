@@ -17,7 +17,7 @@ index c4d231babc..d9eabc1234 100644
  			$(BIN_DIR)/$(IMG_PREFIX)$(if $(PROFILE_SANITIZED),-$(PROFILE_SANITIZED)).manifest \
  	)
 +	@if [ "$(CONFIG_TARGET_msm89xx_msm8916_DEVICE_generic-sp970)" = "y" ]; then \
-+		sh $(TOPDIR)/target/linux/msm89xx/image/sp970-updates81-manifest.sh > \
++		sh $(TOPDIR)/target/linux/msm89xx/image/sp970-updates-manifest.sh > \
 +			$(BIN_DIR)/$(IMG_PREFIX)$(if $(PROFILE_SANITIZED),-$(PROFILE_SANITIZED)).manifest; \
 +	fi
  ifneq ($(CONFIG_JSON_CYCLONEDX_SBOM),)

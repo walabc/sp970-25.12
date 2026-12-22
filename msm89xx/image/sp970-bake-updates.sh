@@ -1,12 +1,12 @@
 #!/bin/sh
-# Bake the 81 production7 package updates into the clean SP970 rootfs.
+# Bake the production7 + follow-up package updates into the clean SP970 rootfs.
 # The payload is generated from the verified production7/81-update package DB:
 # it contains the newer package files, the merged APK DB/world/scripts metadata
 # and the obsolete-file removal list.  It contains no device configs/keys.
 set -eu
 ROOT="${1:?usage: sp970-bake-updates.sh ROOTFS_DIR}"
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-PAYLOAD="$HERE/sp970-updates81.tar.gz"
+PAYLOAD="$HERE/sp970-updates-payload.tar.gz"
 [ -f "$PAYLOAD" ] || { echo "sp970-bake-updates: payload missing: $PAYLOAD" >&2; exit 1; }
 TMP="$(mktemp -d /tmp/sp970-updates81.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -27,4 +27,4 @@ n="$(grep -c '^P:' "$ROOT/lib/apk/db/installed" || true)"
 [ "$n" -eq 376 ] || { echo "sp970-bake-updates: DB count $n != 376" >&2; exit 1; }
 [ "$(grep -c . "$ROOT/etc/apk/world" || true)" -eq 376 ] || { echo "sp970-bake-updates: world count != 376" >&2; exit 1; }
 python3 "$HERE/rootfs-perm-gate.py" fix "$ROOT"
-echo "sp970-bake-updates: applied 81 package updates; DB=$n world=376"
+echo "sp970-bake-updates: applied self-contained package updates; DB=$n world=376"
