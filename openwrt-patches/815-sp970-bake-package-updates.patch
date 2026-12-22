@@ -6,9 +6,20 @@ index c4d231babc..d9eabc1234 100644
  $(eval $(foreach S,$(JFFS2_BLOCKSIZE),$(call Image/mkfs/jffs2/template,$(S))))
  
  define Image/mkfs/squashfs-common
-+	@if [ "$(CONFIG_TARGET_msm89xx)" = "y" ]; then \
++	@if [ "$(CONFIG_TARGET_msm89xx_msm8916_DEVICE_generic-sp970)" = "y" ]; then \
 +		sh $(TOPDIR)/target/linux/msm89xx/image/sp970-bake-updates.sh $(call mkfs_target_dir,$(1)) || exit 1; \
 +	fi
  	@if [ "$(CONFIG_TARGET_msm89xx)" = "y" ]; then \
  		python3 $(TOPDIR)/target/linux/msm89xx/image/rootfs-perm-gate.py check $(call mkfs_target_dir,$(1)) || exit 1; \
  	fi
+@@ -359,6 +362,10 @@ define Image/Manifest
+ 		$(call opkg,$(TARGET_DIR_ORIG)) list-installed > \
+ 			$(BIN_DIR)/$(IMG_PREFIX)$(if $(PROFILE_SANITIZED),-$(PROFILE_SANITIZED)).manifest \
+ 	)
++	@if [ "$(CONFIG_TARGET_msm89xx_msm8916_DEVICE_generic-sp970)" = "y" ]; then \
++		sh $(TOPDIR)/target/linux/msm89xx/image/sp970-updates81-manifest.sh > \
++			$(BIN_DIR)/$(IMG_PREFIX)$(if $(PROFILE_SANITIZED),-$(PROFILE_SANITIZED)).manifest; \
++	fi
+ ifneq ($(CONFIG_JSON_CYCLONEDX_SBOM),)
+ 	$(SCRIPT_DIR)/package-metadata.pl imgcyclonedxsbom \
+ 		$(if $(IB),$(TOPDIR)/.packageinfo, $(TMP_DIR)/.packageinfo) \
