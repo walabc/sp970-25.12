@@ -37,9 +37,8 @@ define Package/$(PKG_NAME)/description
 	an LED or station fix no longer costs a sysupgrade.
 
 	voip-qos keeps cake + outer DSCP marks on the live uplink so a call keeps
-	the Voice tin while bulk traffic shares the Tailscale tunnel; it is
-	opt-in (voip-qos.general.enabled).  tailscale-guard restarts tailscaled
-	when its data plane desyncs while the control plane still looks healthy.
+	the Voice tin while bulk traffic shares the uplink; it is opt-in
+	(voip-qos.general.enabled).
 
 	Boot-critical pieces deliberately stay in base-files: /etc/diag.sh, the
 	/lib/preinit hooks and /lib/batteryless.sh, because they must exist before
@@ -58,7 +57,6 @@ define Package/$(PKG_NAME)/conffiles
 /etc/config/leds
 /etc/config/uplink
 /etc/config/voip-qos
-/etc/config/tailscale-guard
 /etc/config/sqm-cake
 endef
 
