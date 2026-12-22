@@ -1,2 +1,0 @@
-config bbr 'config'
-	option enabled '1'

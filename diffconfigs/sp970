@@ -452,7 +452,5 @@ CONFIG_PACKAGE_luci-i18n-modem-watchdog-zh-cn=y
 CONFIG_PACKAGE_luci-i18n-update-notify-zh-cn=y
 CONFIG_PACKAGE_luci-i18n-usb-gadget-zh-cn=y
 CONFIG_PACKAGE_luci-i18n-wifi-sta-zh-cn=y
-# FullCone NAT + BBR plugins (SP970)
+# FullCone NAT (rule engine; UI is embedded in the Firewall page)
 CONFIG_PACKAGE_fullcone=y
-CONFIG_PACKAGE_luci-app-fullcone=y
-CONFIG_PACKAGE_luci-app-bbr=y
