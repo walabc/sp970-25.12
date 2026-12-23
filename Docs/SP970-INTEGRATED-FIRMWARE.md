@@ -41,4 +41,4 @@ FullCone NAT defaults to UDP-only with `wan_device=wwan0` (SP970 LTE modem); TCP
 
 Tailscale guard scripts, WireGuard protocol/legacy assets, WOL and the BBR LuCI page were removed from the R4 build; only the kernel BBR baseline remains.
 
-R5: self-contained payload carries the dbus 1.16.2-r5 family update; update-notify is disabled by default and removed its auto-enable uci-defaults action.
+R5: self-contained payload carries the dbus 1.16.2-r5 family update; update-notify is disabled by default and removed its auto-enable uci-defaults action; kmod-veth is included for the post-flash LAN-side network-namespace migration.
