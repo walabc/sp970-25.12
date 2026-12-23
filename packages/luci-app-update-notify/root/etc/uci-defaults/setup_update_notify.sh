@@ -1,6 +1,7 @@
 #!/bin/sh
-# Keep the package/firmware update notifier enabled.  Hotfix listings are
-# filtered to installed packages by msm89xx-firmware-upgrade, so the banner
-# only appears when a real update for this image exists.
-[ -x /etc/init.d/update-notify ] && /etc/init.d/update-notify enable
+# R5: package/firmware/hotfix update detection is disabled by default.
+# The package stays installed for manual use; the daemon is not enabled.
+[ -x /etc/init.d/update-notify ] && /etc/init.d/update-notify disable >/dev/null 2>&1 || true
+rm -f /tmp/update-notify.json /tmp/hotfix-notify.json \
+	/tmp/firmware-upgrade-notify.json /tmp/firmware-upgrade-just-upgraded.json
 exit 0
