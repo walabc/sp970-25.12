@@ -24,7 +24,7 @@ cp -a "$TMP/meta/world" "$ROOT/etc/apk/world"
 cp -a "$TMP/meta/pkglists/." "$ROOT/lib/apk/packages/"
 rm -f "$ROOT/lib/apk/db/lock"
 n="$(grep -c '^P:' "$ROOT/lib/apk/db/installed" || true)"
-[ "$n" -eq 365 ] || { echo "sp970-bake-updates: DB count $n != 365" >&2; exit 1; }
-[ "$(grep -c . "$ROOT/etc/apk/world" || true)" -eq 365 ] || { echo "sp970-bake-updates: world count != 365" >&2; exit 1; }
+[ "$n" -eq 366 ] || { echo "sp970-bake-updates: DB count $n != 366" >&2; exit 1; }
+[ "$(grep -c . "$ROOT/etc/apk/world" || true)" -eq 366 ] || { echo "sp970-bake-updates: world count != 366" >&2; exit 1; }
 python3 "$HERE/rootfs-perm-gate.py" fix "$ROOT"
-echo "sp970-bake-updates: applied self-contained package updates; DB=$n world=365"
+echo "sp970-bake-updates: applied self-contained package updates; DB=$n world=366"
