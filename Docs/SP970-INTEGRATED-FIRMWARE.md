@@ -3,6 +3,8 @@
 This branch adds the SP970 board (HandsomeMod 25.12.6 base) and the following
 applications to the image:
 
+Hardware and field-validation notes: [SP970 board notes](Boards/SP970.md).
+
 | Application | Package(s) | Upstream source |
 | --- | --- | --- |
 | Lucky | `lucky`, `luci-app-lucky`, `luci-i18n-lucky-zh-cn` | https://github.com/gdy666/luci-app-lucky (6a45642) |
@@ -21,7 +23,7 @@ SP970 production fixes retained from the production6/7 line: A2-pin DTB
 (`msm89xx/patches/891-...`), `use_at_cfun=0`, `auto_mobile=0`, 02 preinit boot
 guard, permission gate, wpad without ujail, 2.5G/2.4G defaults, early firmware
 dump, embedded recovery key, SMS Manager port healing, update-notify
-re-enabled with installed-package-only hotfix filtering.
+re-enabled with installed-package-only hotfix filtering (disabled by default again in R5).
 
 ## CI
 
@@ -37,8 +39,13 @@ FullCone NAT defaults to UDP-only with `wan_device=wwan0` (SP970 LTE modem); TCP
 
 ## Self-contained package updates
 
-`msm89xx/image/sp970-updates-payload.tar.gz` is a sanitized package-update payload derived from the verified production7 + 81-update state: the changed package files for the 81 production7 updates plus libopenssl3 3.5.10, luci-compat 26.354 and msmtp 1.8.34, obsolete-file removals and merged APK metadata (365 packages after removing Tailscale/WireGuard/WOL/BBR-LuCI/standalone-fullcone, world and scripts archive). The FullCone NAT controls are embedded into the LuCI firewall zones page by the payload's patched zones.js and ACL. No device configs, root hashes, wireless keys or host keys are included. On every squashfs image build for msm89xx, `Image/mkfs/squashfs-common` invokes `sp970-bake-updates.sh` (openwrt patch 815), which overlays this payload into the fresh rootfs before the permission gate and mksquashfs. The resulting clean image therefore carries the updated package versions without requiring a p15 overlay.
+`msm89xx/image/sp970-updates-payload.tar.gz` is a sanitized package-update payload derived from the verified production7 + 81-update state: the changed package files for the 81 production7 updates plus libopenssl3 3.5.10, luci-compat 26.354 and msmtp 1.8.34, obsolete-file removals and merged APK metadata (365 packages after removing Tailscale/WireGuard/WOL/BBR-LuCI/standalone-fullcone, world and scripts archive; the R5 payload carries 366 packages after adding kmod-veth). The FullCone NAT controls are embedded into the LuCI firewall zones page by the payload's patched zones.js and ACL. No device configs, root hashes, wireless keys or host keys are included. On every squashfs image build for msm89xx, `Image/mkfs/squashfs-common` invokes `sp970-bake-updates.sh` (openwrt patch 815), which overlays this payload into the fresh rootfs before the permission gate and mksquashfs. The resulting clean image therefore carries the updated package versions without requiring a p15 overlay.
 
 Tailscale guard scripts, WireGuard protocol/legacy assets, WOL and the BBR LuCI page were removed from the R4 build; only the kernel BBR baseline remains.
 
 R5: self-contained payload carries the dbus 1.16.2-r5 family update; update-notify is disabled by default and removed its auto-enable uci-defaults action; kmod-veth is included for the post-flash LAN-side network-namespace migration.
+
+Known field issues found on the R5 deployment:
+
+- [time-sync direct QMI open causes ModemManager re-enumeration](https://github.com/walabc/sp970-25.12/issues/1)
+- [LTE carrier NAT remains symmetric with FullCone rules active](https://github.com/walabc/sp970-25.12/issues/2)
