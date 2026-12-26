@@ -45,6 +45,12 @@ Tailscale guard scripts, WireGuard protocol/legacy assets, WOL and the BBR LuCI 
 
 R5: self-contained payload carries the dbus 1.16.2-r5 family update; update-notify is disabled by default and removed its auto-enable uci-defaults action; kmod-veth is included for the post-flash LAN-side network-namespace migration.
 
+R6: rebased to OpenWrt 25.12.7 (`version 25.12.7-r1`), kernel 6.12.122,
+dropbear 2026.95-r2, and refreshed the baked payload for the new base.
+`time-sync` now passes `--device-open-proxy` to qmicli, preventing the
+boot-time QMI port-steal / ModemManager re-enumeration loop. The image
+contains 366 packages and only the 6.12.122 kernel module tree.
+
 Known field issues found on the R5 deployment:
 
 - [time-sync direct QMI open causes ModemManager re-enumeration](https://github.com/walabc/sp970-25.12/issues/1)
