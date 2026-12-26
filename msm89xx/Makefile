@@ -74,9 +74,9 @@ DEFAULT_PACKAGES += wpa-cli
 # diffconfig, which is how ufi003 silently came to miss
 # luci-app-modem-watchdog; living here they ship on every board (and on any
 # future board) by default.
-DEFAULT_PACKAGES += luci-app-clients luci-app-cpu-perf luci-app-modem-watchdog \
-	luci-app-sms-manager luci-app-update-notify luci-app-usb-gadget \
-	luci-app-wifi-sta luci-app-firmware-upgrade
+DEFAULT_PACKAGES += luci-app-clients luci-app-cpu-perf luci-app-cups \
+	luci-app-modem-watchdog luci-app-sms-manager luci-app-update-notify \
+	luci-app-usb-gadget luci-app-wifi-sta luci-app-firmware-upgrade
 # The LuCI theme this repo maintains (packages/luci-theme-feelgood).  Its
 # uci-defaults takes luci.main.mediaurlbase over from the stock bootstrap
 # default, so a fresh image - and a config-preserving upgrade from an older
