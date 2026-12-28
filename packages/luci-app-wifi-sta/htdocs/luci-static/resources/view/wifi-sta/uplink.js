@@ -81,7 +81,7 @@ return view.extend({
 		sd.placeholder = '8.8.8.8 8.8.4.4';
 
 		var pt = s.option(form.Value, 'probe_target', _('Probe target'));
-		pt.datatype = 'host'; pt.default = '1.1.1.1';
+		pt.datatype = 'host'; pt.default = '223.5.5.5';
 		var pi = s.option(form.Value, 'probe_interval', _('Probe interval (s)'));
 		pi.datatype = 'uinteger'; pi.default = '30';
 		var pto = s.option(form.Value, 'probe_timeout', _('Probe timeout (s)'));

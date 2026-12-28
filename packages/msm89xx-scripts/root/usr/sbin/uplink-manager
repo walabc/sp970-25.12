@@ -23,7 +23,7 @@ LEASE=/tmp/wifi-sta-lease
 
 load_config() {
 	policy="auto"
-	probe_target="1.1.1.1"
+	probe_target="223.5.5.5"
 	probe_interval=30
 	probe_timeout=3
 	fail_threshold=3

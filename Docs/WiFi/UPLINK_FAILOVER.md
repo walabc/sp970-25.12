@@ -43,7 +43,7 @@ LuCI):
 ## Health probes
 
 Each link is probed with "ping -I <device> <probe_target>" every probe_interval
-seconds (default 30s, target 1.1.1.1). A link is marked down after fail_threshold
+seconds (default 30s, target 223.5.5.5). A link is marked down after fail_threshold
 consecutive probe failures (default 3) and up again after recover_threshold consecutive
 successes (default 2). Changing the config and saving the LuCI page (or "kill -USR1" on
 the manager) re-evaluates immediately.

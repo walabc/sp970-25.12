@@ -198,7 +198,7 @@ load_daemon() {
 seed_uci() {
     cat > "$UCI_FILE" <<'EOF'
 uplink.general.policy=auto
-uplink.general.probe_target=1.1.1.1
+uplink.general.probe_target=223.5.5.5
 uplink.general.probe_interval=30
 uplink.general.probe_timeout=3
 uplink.general.fail_threshold=3
@@ -410,6 +410,9 @@ t_migrate_unset() {
 t_shipped_config() {
     grep -qE "^[[:space:]]*option[[:space:]]+sta_dns" "$CONF" && bad "the shipped config no longer sets sta_dns" \
         || ok "the shipped config no longer sets sta_dns"
+    grep -qE "^[[:space:]]*option[[:space:]]+probe_target[[:space:]]+'223\.5\.5\.5'" "$CONF" \
+        && ok "the shipped probe target is 223.5.5.5" \
+        || bad "the shipped probe target is 223.5.5.5" "$(grep -n probe_target "$CONF")"
     grep -q "^/etc/config/uplink$" "$MK" && ok "/etc/config/uplink is a conffile" \
         || bad "/etc/config/uplink is a conffile"
 }
